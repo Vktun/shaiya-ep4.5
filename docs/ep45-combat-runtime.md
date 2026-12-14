@@ -47,3 +47,11 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 ## 共享物品身份与保存验收
 
 保留并行提交 54fc7b6 的拾取/丢弃分发与 103f2f8 的原版库存 oracle。MobDropIdentityServices 固定掉落创建的 canonical ItemDefinition、真实 make_time 及共享 ItemIds::raw_next；原版创建函数仍只加一次 server_id。run_mob_loot 在任何 RNG/物品分配前检查同一 WorldAssets、GroundItemPool 与 server_id。调用方仍需提供同一世界的 ItemIds、真实时钟、背包 recipient 与 log 服务，且确保交易、任务、拾取等使用同一物品池及 UID owner；此适配不自行创建生成器、不证明该组装已经存在。新增五组授权验收目标：item_ids、inventory_save、inventory_replica_flow、vertical_world_inventory_session、vertical_world_inventory_quest，引用固定上游测试及原始 oracle。未执行授权构建，实际持久化与重登仍待验证。
+
+## 武器与盾牌技能资格
+
+固定上游 user_skill_runtime_equipment.hpp 已恢复原版资源、武器/盾牌、技能准备顺序及原版拒绝包。RetainedSkillEligibilityServices 复用其 final eligibility；SkillCombatOwners.use 不再接受任意 UserSkillUseServices。CombatRuntimeInputs 必须提供实际角色恢复、拾取及掉落共享的 GroundItemPool，checked_skills 核对同一 Actor、WorldAssets、pool。retained_skill_equipment 只借用 bag0 slot5/6 的实际对象；检查池 allocation、物品定义指针、槽位及镜像 UID，只有真正空槽才返回 nullptr。同步期间不得重入销毁物品；不修改属性、耐久、物品或客户端数据。
+
+新增本仓库 skill_equipment_binding_test，检查空槽、镜像无对象、正常恢复的武器/盾牌、异池/异目录、UID 不一致及释放后不可见。授权脚本另执行原版 equipment、equipment_remove（含 Actor 模式）、user_skill_runtime_equipment oracle。尚未执行授权构建或这些测试。上一轮拾取/丢弃独立 CI #76 已通过。
+
+注意：固定上游当前已具备初始化属性、装备移除属性及耐久计算，但本次未找到完整穿戴/卸下协议及其原版原子移位、职业/等级/模式限制、DB 070x 顺序证据。不得将 raw claim/release 当穿戴事务，也不猜测 opcode；该路径仍待取证与实现。启动所需实际技能效果、范围/ready、物品 option owner 尚未完整组装。
