@@ -41,3 +41,7 @@ build/login-compat/ep45-character-check --disposable-actor-test USER_UID CHAR_ID
 优先用上一阶段创建的测试角色，要求已经选定阵营、无公会、无持久化效果。使用真实 WorldAssets、VerticalSessionCharacter、GroundItemPool 和 ActorLoadPipeline 的 equipment/passive/effects/billing 四阶段；显式采用无祝福、billing=0、固定时钟的测试条件。严格核对实际物品池、角色身份、资金、等级、装备数据库品质、资源上限、任务定义及快捷栏，销毁后检查所有分配物品已归还。仅离线测试场景，记录 self 封包但不发送，任何需要真实场景、持续效果 DB 或战斗的操作使测试失败。不是完整在线 Actor 组装，不覆盖有增益/公会角色或实际数值与原版程序的独立对照。
 
 此模式仍可能执行原版加载副作用，仅在授权可丢弃 SQL 库运行；尽力回滚而非承诺只读。授权 CI 仅增加非法参数回归检查；真实 Actor 初始化、SQL 与链接未执行。
+
+## 持续效果初始化专项测试
+
+保留并行提交 2cb0d83 的真实 SQL 离线 actor 模式（无持久化效果/无公会）。新增 ep45-actor-effect-restore-test，使用明确的合成技能及属性记录，在实际 VerticalSessionCharacter/ActorLoadPipeline 中验证尚存效果、离线过期效果的 0902 删除意图、初始化阶段顺序、提前 release 拒绝、被动与持续效果 HP 叠加、最终资源限制及销毁时效果 ID 释放。场景仅记录意图，不发送 SQL 或网络；所有未预期在线动作判失败。测试数值不是游戏平衡定义。授权 CI 增加该目标；尚未编译或执行，不代表真实效果持久化或在线 Actor 成功。
