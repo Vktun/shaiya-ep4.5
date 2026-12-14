@@ -39,6 +39,20 @@ with tempfile.TemporaryDirectory() as directory:
     assert b"mips=2" in call("dds-info",dds(4,4,b"DXT1",red+red,2))
     for bad in (dds(4,4,b"DXT1",red[:-1]),dds(4097,1,b"DXT1",red),dds(4,4,b"DXT1",red,2),b"DDS "):
         call("dds-info",bad,1)
+    def tga(w,h,kind,depth,desc,payload,ident=b""):
+        header=struct.pack("<BBBHHBHHHHBB",len(ident),0,kind,0,0,0,0,0,w,h,depth,desc)
+        return header+ident+payload
+    r,g,b,w=bytes([0,0,255]),bytes([0,255,0]),bytes([255,0,0]),bytes([255,255,255])
+    expected=bytes([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255])
+    for desc,pixels in ((0x20,r+g+b+w),(0,b+w+r+g),(0x30,g+r+w+b),(0x10,w+b+g+r)):
+        assert call("tga-rgba",tga(2,2,2,24,desc,pixels,b"id"))==expected
+    assert call("tga-rgba",tga(2,2,10,24,0x20,b"\x03"+r+g+b+w))==expected
+    assert call("tga-rgba",tga(2,2,10,24,0x20,b"\x83"+r))==bytes([255,0,0,255])*4
+    assert call("tga-rgba",tga(1,1,2,32,0x28,bytes([1,2,3,4])))==bytes([3,2,1,4])
+    assert call("tga-rgba",tga(1,1,2,32,0x20,bytes([1,2,3,4])))==bytes([3,2,1,255])
+    assert b"width=2 height=2" in call("tga-info",tga(2,2,2,24,0x20,r+g+b+w))
+    for bad in (tga(2,2,10,24,0x20,b"\x84"+r),tga(2,2,2,24,0x20,r),tga(4097,1,2,24,0,r),tga(1,1,3,8,0,b"\0"),b"short"):
+        call("tga-info",bad,1)
     body=name("FixtureMob")+struct.pack("<hhBiBBB",12,3,1,100,0,2,4)+b"\0"*19
     assert b"row=0 model=12 level=3 hp=100 ai=1 size=2 element=4" in call("monster-info",u32(1)+body)
     for bad in (u32(1)+body[:-1],u32(2)+body,u32(1)+body+b"\0",b"0001CBCEBC5B2784D3FC9A2A9DB84D1C3FEB6E99"+b"\0"*24):
