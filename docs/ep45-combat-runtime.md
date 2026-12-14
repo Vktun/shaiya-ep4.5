@@ -63,3 +63,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 ## 技能释放资格、距离及广播绑定
 
 本轮 RetainedSkillCastServices 组合固定 Eternity 9388749 的 VerticalCombatCastEligibilityServices / VerticalCombatViewSkillServices，保持本仓库 canonical weapon/shield 检查作为唯一 eligibility 前缀。原版资源检查、准备及冷却顺序不改；范围、消耗、效果分派及施法广播交给上游同一 runtime/range/view 的现有服务，不重复执行 eligibility。SkillCombatOwners.use 要求此 concrete 类型，checked_skills 检查实际 graph 的 runtime/range/view 与 Actor/WorldAssets/pool；actions 由真实 provider 提供并通过 shared_ptr 保留，构造时上游检查 runtime identity。此处不声称 actions 内部所有借用均已验证，实际 hit/slot/party/record/log/effect provider 与 item-option owner 仍须组装并存活；不自动生成学习或释放请求 opcode。授权验收新增 cost、ready、attack、range 四组固定上游 oracle，编译 static_assert 检查 concrete 类型。未执行授权构建或真实客户端验收。
+
+## 技能命中与物品触发共享 Graph
+
+新增 skill_effect_binding.cpp，固定 bind_skills 只提供真实 SkillEffectPorts；make_retained_skill_effects 从当前战斗 Graph 直接组合固定上游 VerticalCombatSkillRuntimeDamage、VerticalCombatItemOptionSkillServices 和 VerticalCombatItemOptionBoundWorld，使用同一 runtime/RNG/element/zone/hit/range/view/targeting。普通攻击和技能攻击共用同一 item-option world，guard 必须别名实际 Actor 的递归标记；不引入第二次命中/伤害计算。上游处理命中、主/追加伤害、耐久、消耗、怪物状态及已绑定的效果路径。剩余用户/怪物技能效果、实际技能记录与槽位、队伍消耗、strike、FSM、jewel/level100 skill、玩家死亡仍需要真实 provider；不能把这些回调填成空实现。增加六组授权 oracle 回归入口及 concrete 编译检查；未执行授权构建或原版客户端测试。未实现新的技能 opcode、治疗或范围效果算法。

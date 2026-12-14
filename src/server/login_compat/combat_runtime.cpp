@@ -106,7 +106,7 @@ static_assert(!std::is_abstract_v<Scheduler>);
 static_assert(!std::is_abstract_v<RetainedSkillCastServices>);
 
 SkillCombatOwners checked_skills(const CombatRuntimeInputs& p,const SkillCombatInputs& args){
-    auto owners=p.bind_skills(args);
+    auto owners=make_retained_skill_effects(args,p.bind_skills(args));
     if(!owners.lifetime||!owners.use||!owners.item_options)
         throw std::logic_error("Missing actual skill and item-option owners");
     if(!owners.use->matches_graph(args))
@@ -134,7 +134,7 @@ struct Graph final {
          range(actor,*zone.users,s.motion(),*ports.range_factors,hits),
          view(actor,*zone.users,zone.map->definition.geometry().cell_count(),
               zone.map->definition.geometry().cell_count(),*ports.priority),
-         skills(checked_skills(ports,{s,zone,*ports.skills,hits,range,view,targeting,passive,ports.assets,ports.inventory_pool})),
+         skills(checked_skills(ports,{s,zone,*ports.skills,hits,range,view,targeting,passive,ports.assets,ports.inventory_pool,ports.catalog,ports.random,ports.elements,ports.clock,ports.sleep_effects})),
          normal(zone,passive,targeting,view,hits,*skills.item_options,ports),
          scheduler(zone,*ports.skills,*skills.use,normal,range,ports){}
 };

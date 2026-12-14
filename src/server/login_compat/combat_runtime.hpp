@@ -90,6 +90,11 @@ struct SkillCombatInputs {
     game::VerticalCombatRangedPassive& passive;
     const std::shared_ptr<const game::WorldAssets>& assets;
     const std::shared_ptr<game::GroundItemPool>& inventory_pool;
+    const std::shared_ptr<const game::MobTargetingBindingCatalog>& catalog;
+    const std::shared_ptr<game::RandomSource>& random;
+    const std::shared_ptr<const std::array<float,81>>& elements;
+    const std::shared_ptr<game::VerticalCombatClock>& clock;
+    const std::function<game::MobAppliedSkillEffectServices&(game::MobRuntime&)>& sleep_effects;
 };
 // Complete the retained eligibility adapter by forwarding the action/range/
 // cast ports to the pinned upstream composition. Keep our stricter canonical
@@ -148,11 +153,31 @@ private:
     game::VerticalCombatCastEligibilityServices delegate_;
 };
 
+// Only the remaining authoritative ports are supplied by the world. The
+// damage/hit/option graph below is composed once per retained combat poll.
+// All pointers must refer to the same world; no reload/destructive reentry.
+struct SkillEffectPorts {
+    std::shared_ptr<void> lifetime;
+    std::shared_ptr<game::VerticalCombatSkillSlotServices> slots;
+    std::shared_ptr<game::UserSkillSpendGroupWorld> group;
+    std::shared_ptr<const game::VerticalCombatUserSkillRecordSource> records;
+    std::shared_ptr<game::UserSkillStrikeWorld> strike;
+    std::shared_ptr<game::VerticalCombatMobStopWorld> stop;
+    // Alias the actual actor's retained recursion guard, never a new byte.
+    std::shared_ptr<std::uint8_t> option_guard;
+    std::function<std::span<const std::byte>(std::uint8_t)> jewel;
+    std::function<const game::UserSkillDefinition*(std::uint8_t)> mob_skill;
+    std::function<void(game::UserSkillAction,game::Actor&,game::Actor*,const game::UserSkillDefinition&)> remaining_user_effect;
+    std::function<void(game::UserSkillAction,game::Actor&,game::MobRuntime*,const game::UserSkillDefinition&)> remaining_mob_effect;
+    std::function<void(game::Actor&)> self_death;
+};
 struct SkillCombatOwners {
     std::shared_ptr<void> lifetime;
     std::shared_ptr<RetainedSkillCastServices> use;
     std::shared_ptr<game::VerticalCombatItemOptionWorld> item_options;
 };
+
+SkillCombatOwners make_retained_skill_effects(const SkillCombatInputs&,SkillEffectPorts);
 
 // The real death-user projection and its mutable player core must come from
 // the same retained live owner. Never use the immutable login snapshot.
@@ -542,7 +567,7 @@ struct CombatRuntimeInputs {
     std::function<void(game::MobRuntime&,std::uint32_t)> log_damage;
     std::function<game::Actor*(game::Actor&,std::uint32_t,std::uint16_t)> enable_skill_user;
     std::function<void(game::Actor&,game::Actor&)> attack_user;
-    std::function<SkillCombatOwners(const SkillCombatInputs&)> bind_skills;
+    std::function<SkillEffectPorts(const SkillCombatInputs&)> bind_skills;
 };
 
 // Construct a transient graph for the current session and zone. The returned
