@@ -72,3 +72,7 @@ ep45-client-preview.exe data.sah data.saf wld-region World/0.wld Terrain/Detail/
 ### 单个建筑与地形联合预览
 
 `ep45-client-viewer.exe data.sah data.saf wld-building World/0.wld Terrain/ground.dds 0 0 128 128 0 Entity/Building/house.smod Entity/Texture/wall.dds Entity/Texture/roof.dds`。四个区域参数后是 WLD building 实例序号、对应 SMOD 路径，再按 SMOD 子网格顺序显式提供每张 DDS（1..16）；模型文件 basename 必须与 WLD 资源名一致，实例原点必须在区域内。示例路径及表面数量不代表真实地图。所有地形与建筑子网格使用统一相机、深度及不同材质，累计纹理上传64MiB、总32个绘制项预算。正交方向基仅诊断假设；不自动遍历全部建筑、树木、碰撞或真实材质路径。合成窗口测试包含两种建筑材质、地形、缺少材质拒绝。真实原版资源尚未验证。
+
+### 批量建筑预览与资源缓存
+
+`ep45-client-decode.exe data.sah data.saf region-info World/0.wld Terrain/ground.dds 0 0 128 128 Entity/Building Entity/Texture`；交互窗口将 region-info 改为 wld-scene 并使用 ep45-client-viewer.exe。两个末尾参数是模型和纹理的显式档案根路径（- 表示档案根）；保留引用的相对子路径、ASCII 大小写折叠、仅纹理后缀 .tga 转 .dds。缺失、非法路径或预算超限立即失败，不做全局同名搜索、不静默省略对象。以建筑原点筛选区域（不做碰撞盒裁剪），缓存已解码 SMOD 与 DDS，每个实例仍独立变换网格。Scene 按同一 Texture 对象共享 GPU SRV，当前不做几何实例化或共享着色器；单次最多32绘制项、50万顶点、300万索引、64MiB模型原始数据及64MiB唯一纹理解码预算。该目录及后缀转换是诊断约定，不是已验证的原版资源查找规则。树木等其他类型、地表多层混合及实际原版地图仍未接入。合成测试覆盖重复建筑、缓存数量、区域筛选、缺失纹理、路径拒绝与 Windows 窗口；真实资源尚待提供。

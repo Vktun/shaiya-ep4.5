@@ -8,9 +8,11 @@
 #include <span>
 namespace ep45::client::render {
 void check(HRESULT,const char*);
+Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> upload_texture(ID3D11Device*,const resources::Texture&);
 class MeshDraw {
 public:
     MeshDraw(ID3D11Device*,const resources::Mesh&,const resources::Texture&);
+    MeshDraw(ID3D11Device*,const resources::Mesh&,Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>);
     void draw(ID3D11DeviceContext*,ID3D11RenderTargetView*,ID3D11DepthStencilView*,
               UINT width,UINT height,std::span<const ProjectedVertex> vertices,bool clear=true);
 private:

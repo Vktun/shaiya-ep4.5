@@ -2,6 +2,7 @@
 #include "mesh_scene.hpp"
 #include "terrain_mesh.hpp"
 #include "static_world.hpp"
+#include "region_scene.hpp"
 #include "archive.hpp"
 #include <windowsx.h>
 #include <dxgi.h>
@@ -84,25 +85,32 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int main(int argc,char** argv){
-    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke]\n";return 2;}
+    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke] | wld-scene WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT [--smoke]\n";return 2;}
     try{
         const std::string_view type=argv[3];const bool building=type=="wld-building";
-        const bool terrain=type=="wld"||building;
+        const bool automatic=type=="wld-scene";
+        const bool terrain=type=="wld"||building||automatic;
         const bool smoke=std::string_view(argv[argc-1])=="--smoke";
         const int args=argc-(smoke?1:0);
-        if((building&&args<13)||(!building&&args!=(terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
+        if((building&&args<13)||(!building&&args!=(automatic?12:terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
         if(!terrain&&type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
         resources::Archive archive(argv[1],argv[2]);
         std::vector<resources::Mesh> meshes;
         std::vector<resources::Texture> textures;
         std::vector<std::size_t> material_ids;
-        textures.push_back(resources::decode_dds(archive.read(argv[5])));
+        if(!automatic)textures.push_back(resources::decode_dds(archive.read(argv[5])));
         if(terrain){
             auto number=[](std::string_view text){
                 std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
                 if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid terrain region option");
                 return n;
             };
+            if(automatic){
+                auto scene=resources::load_building_region(archive,argv[4],argv[5],
+                    {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])},argv[10],argv[11]);
+                std::cout<<"Region buildings="<<scene.buildings<<" models="<<scene.models<<" textures="<<scene.textures.size()<<" draws="<<scene.meshes.size()<<'\n';
+                meshes=std::move(scene.meshes);textures=std::move(scene.textures);material_ids=std::move(scene.material_ids);
+            }else{
             auto bytes=archive.read(argv[4]);
             const auto field=resources::Terrain::decode(bytes);
             const resources::TerrainPatch region{number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])};
@@ -136,6 +144,7 @@ int main(int argc,char** argv){
                     meshes.push_back(resources::place_preview(model.surfaces[i],placement));
                     material_ids.push_back(textures.size());textures.push_back(std::move(texture));
                 }
+            }
             }
         }else{
             const auto layout=type=="3do"?resources::MeshLayout::object_3do:type=="3dc"?resources::MeshLayout::skeletal_3dc:resources::MeshLayout::cape_3dc;

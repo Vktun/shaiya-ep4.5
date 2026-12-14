@@ -4,6 +4,8 @@
 #include "mesh.hpp"
 #include "terrain.hpp"
 #include "static_world.hpp"
+#include "region_scene.hpp"
+#include <charconv>
 #include <algorithm>
 #include <array>
 #include <iomanip>
@@ -15,9 +17,23 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH\n";return 2;}
+    const bool region=argc==12&&std::string_view(argv[3])=="region-info";
+    if(argc!=5&&!region){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
     try{
-        Archive a(argv[1],argv[2]);auto data=a.read(argv[4]);std::string_view command=argv[3];
+        Archive a(argv[1],argv[2]);
+        if(region){
+            auto number=[](std::string_view text){
+                std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
+                if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid region option");
+                return n;
+            };
+            const auto scene=load_building_region(a,argv[4],argv[5],
+                {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])},argv[10],argv[11]);
+            std::cout<<"Region buildings="<<scene.buildings<<" models="<<scene.models
+                <<" textures="<<scene.textures.size()<<" draws="<<scene.meshes.size()<<'\n';
+            return std::cout?0:1;
+        }
+        auto data=a.read(argv[4]);std::string_view command=argv[3];
         if(command=="wld-info"){
             const auto terrain=Terrain::decode(data);
             float low=terrain.height(0,0),high=low;
