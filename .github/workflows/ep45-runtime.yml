@@ -1,0 +1,25 @@
+name: EP4.5 runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/server/runtime/**'
+      - '.github/workflows/ep45-runtime.yml'
+  pull_request:
+    paths:
+      - 'src/server/runtime/**'
+      - '.github/workflows/ep45-runtime.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S src/server/runtime -B build/runtime -G Ninja -DBUILD_TESTING=ON
+      - run: cmake --build build/runtime --parallel 2
+      - run: ctest --test-dir build/runtime --output-on-failure --no-tests=error

@@ -2,6 +2,7 @@
 #include "login_limiter.hpp"
 #include "launch_options.hpp"
 #include "map_bootstrap.hpp"
+#include "transport_drain.hpp"
 #include "eternity/net/login_server.hpp"
 #include "eternity/net/world_server.hpp"
 #include "eternity/session/registry.hpp"
@@ -11,6 +12,8 @@
 #include <asio.hpp>
 #include <array>
 #include <csignal>
+#include <chrono>
+#include <functional>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -127,12 +130,62 @@ int main(int argc, char** argv) {
                 const auto result = gate->authenticate(credentials.username, credentials.password, session_id);
                 return {result.status, result.user_uid};
             }, sessions, realms);
+        // Both socket strands execute on this one io.run() thread.
+        using Drain = ep45::runtime::TransportDrain;
+        using Endpoint = Drain::Endpoint;
+        auto drain = std::make_shared<Drain>(static_cast<bool>(roster));
+        asio::steady_timer shutdown_poll(io);
+        std::function<void()> poll;
+        auto complete = [drain, &shutdown_poll](Endpoint endpoint, bool ok) {
+            if (!drain->report(endpoint, ok)) return;
+            if (drain->terminal()) {
+                asio::error_code ignored;
+                shutdown_poll.cancel(ignored);
+            }
+        };
+        poll = [&] {
+            if (drain->terminal()) return;
+            shutdown_poll.expires_after(std::chrono::milliseconds(250));
+            shutdown_poll.async_wait([&](const asio::error_code& error) {
+                if (error || drain->terminal()) return;
+                // Retry only actual retained work, never mark it completed.
+                try {
+                    if (drain->state(Endpoint::login) == Drain::State::pending) {
+                        if (server.pending_authentication_delivery_failures()) server.retry_authentication_delivery_failures();
+                        if (server.pending_handoff_disconnects()) server.retry_handoff_disconnects();
+                        if (server.pending_replacement_disconnects()) server.retry_replacement_disconnects();
+                        if (server.authentication_drain_error()) server.retry_authentication_drain();
+                    }
+                    if (roster && drain->state(Endpoint::world) == Drain::State::pending) {
+                        auto& world = roster->server();
+                        if (world.pending_close_submissions()) world.retry_close_submissions();
+                        if (world.pending_close_notifications()) world.retry_close_notifications();
+                    }
+                } catch (...) {
+                    std::cerr << "Transport shutdown retry failed; cleanup is still pending.\n";
+                }
+                poll();
+            });
+        };
         asio::signal_set signals(io, SIGINT, SIGTERM);
-        signals.async_wait([&server, &roster, realms](const asio::error_code& error, int) {
-            if (error) return;
+        signals.async_wait([&](const asio::error_code& error, int) {
+            if (error || !drain->begin()) return;
             realms->replace({{0, 2, 0, 16, "EP4.5 Test"}});
-            server.stop();
-            if (roster) roster->server().stop();
+            try {
+                server.stop([complete] { complete(Endpoint::login, true); });
+            } catch (...) {
+                complete(Endpoint::login, false);
+                server.stop();
+            }
+            if (roster) {
+                try {
+                    roster->server().stop([complete](bool ok) { complete(Endpoint::world, ok); });
+                } catch (...) {
+                    complete(Endpoint::world, false);
+                    roster->server().stop();
+                }
+            }
+            poll();
         });
         if (roster) {
             roster->server().start();
@@ -143,6 +196,11 @@ int main(int argc, char** argv) {
                   << (roster ? " (roster endpoint 127.0.0.1:30810; gameplay unavailable)"
                              : " (realm offline)") << std::endl;
         io.run();
+        if (!drain->successful()) {
+            std::cerr << "Transport shutdown did not complete successfully.\n";
+            return 1;
+        }
+        std::cout << "Login and roster transport drained (no live world save claim).\n";
         return 0;
     } catch (...) {
         std::cerr << "Isolated EP4.5 startup failed. Check local SQL, credentials, assets and ports.\n";
