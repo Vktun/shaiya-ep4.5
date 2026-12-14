@@ -96,7 +96,7 @@ game::MobZoneServicesPorts bind_zone_objects(game::RuntimeZone& zone,
 game::MobZoneServicesInputs make_zone_inputs(game::MobPool& pool, ZoneInputs inputs) {
     if (!inputs.assets || !inputs.pools || !inputs.mob_dependencies || !inputs.mob_init ||
         !inputs.mob_init->tick || !inputs.mob_init->compiled_ai || !inputs.mob_init->lua_ai ||
-        !inputs.unix_time || !inputs.local_time || !inputs.enqueue_wait ||
+        !inputs.unix_time || !inputs.local_time ||
         !pool.has_applied_skills_runtime())
         throw std::invalid_argument("Incomplete original assets or live mob/zone dependencies");
     validate(inputs.objects);
@@ -115,6 +115,6 @@ game::MobZoneServicesInputs make_zone_inputs(game::MobPool& pool, ZoneInputs inp
         },
         owner->unix_time,
         [owner](game::Npc& npc) { owner->pools->npcs.release(npc); },
-        owner->enqueue_wait, owner->local_time};
+        {}, owner->local_time};
 }
 }

@@ -78,3 +78,6 @@ target_link_libraries(ep45-character-restore-check-test PRIVATE eternity_game et
 
 add_executable(ep45-actor-effect-restore-test actor_effect_restore_test.cpp)
 target_link_libraries(ep45-actor-effect-restore-test PRIVATE eternity_game eternity_storage)
+
+add_executable(ep45-instance-wait-test instance_wait_test.cpp)
+target_link_libraries(ep45-instance-wait-test PRIVATE ep45-live-world)

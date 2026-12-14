@@ -14,9 +14,13 @@ public:
     using Failure = std::function<void(eternity::game::VerticalWorldSession&,std::exception_ptr)>;
     ZoneSelector(Root::Strand strand, std::shared_ptr<eternity::game::ServerMaps> maps,
                  Failure failure);
+    void require_unbound(const Root::Strand& strand,
+                         const std::shared_ptr<eternity::game::ServerMaps>& maps) const;
     void bind_root(const std::shared_ptr<Root>& root,
                    const std::shared_ptr<eternity::game::ServerMaps>& maps);
     void pass(const std::function<void()>& action);
+    // Called by the actual zone factory only after Root is bound. No secondary list.
+    void enqueue_wait(eternity::game::RuntimeZone& zone);
     eternity::game::RuntimeZone* select(eternity::game::VerticalWorldSession& session) noexcept;
 private:
     using Lease = std::variant<eternity::game::MobPrimaryZoneLease,

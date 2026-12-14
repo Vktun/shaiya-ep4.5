@@ -10,17 +10,37 @@ ZoneSelector::ZoneSelector(Root::Strand strand, std::shared_ptr<game::ServerMaps
     : strand_(std::move(strand)), maps_(std::move(maps)), failure_(std::move(failure)) {
     if (!maps_ || !failure_) throw std::invalid_argument("Missing zone selector owners");
 }
+void ZoneSelector::require_unbound(const Root::Strand& strand,
+                                   const std::shared_ptr<game::ServerMaps>& maps) const {
+    if (!strand_.running_in_this_thread() || strand != strand_ || bound_ || maps != maps_)
+        throw std::invalid_argument("Foreign strand, maps or duplicate root binding");
+}
 void ZoneSelector::bind_root(const std::shared_ptr<Root>& root,
                              const std::shared_ptr<game::ServerMaps>& maps) {
-    if (!strand_.running_in_this_thread() || bound_ || !root || maps != maps_)
-        throw std::invalid_argument("Foreign or duplicate zone root binding");
+    require_unbound(strand_, maps);
+    if (!root) throw std::invalid_argument("Missing world root");
     root_ = root;
     bound_ = true;
 }
 void ZoneSelector::pass(const std::function<void()>& action) {
-    if (!strand_.running_in_this_thread() || !bound_ || root_.expired())
+    auto root = root_.lock();
+    if (!strand_.running_in_this_thread() || !bound_ || !root)
         throw std::logic_error("Admission pass outside its retained world");
     scope_.run(action);
+}
+void ZoneSelector::enqueue_wait(game::RuntimeZone& zone) {
+    if (!strand_.running_in_this_thread() || !bound_)
+        throw std::logic_error("Instance enqueue outside its world strand or before binding");
+    auto root = root_.lock();
+    if (!root || !root->world_send_running())
+        throw std::logic_error("Instance enqueue requires accepting world");
+    if (!zone.map || zone.map->settings.create_type == 0 ||
+        zone.map->settings.id < 0 || zone.map->settings.id > 65535 ||
+        maps_->find(static_cast<std::uint16_t>(zone.map->settings.id)) != zone.map)
+        throw std::invalid_argument("Foreign map or primary zone cannot enter instance queue");
+    // The reference ZoneRegistry has already published this actual instance.
+    // Use its one root-owned waiting list, with original FIFO promotion.
+    root->thread_zones().enqueue_wait(zone);
 }
 game::RuntimeZone* ZoneSelector::select(game::VerticalWorldSession& session) noexcept {
     try {

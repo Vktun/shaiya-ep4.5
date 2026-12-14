@@ -14,13 +14,22 @@ std::shared_ptr<Root> compose_root(Root::Strand strand,
     const std::shared_ptr<SessionOwner>& owner, RootInputs inputs) {
     if (!strand.running_in_this_thread() || !owner || !inputs.maps ||
         !inputs.mob_pool || &inputs.zones.pool != inputs.mob_pool.get() ||
-        !inputs.overruns || !inputs.update || !inputs.failure || !inputs.selector)
+        !inputs.overruns || !inputs.update || !inputs.failure || !inputs.selector ||
+        inputs.zones.enqueue_wait)
         throw std::invalid_argument("Incomplete real world providers or wrong strand");
+    // Validate before moving the pool and creating any world authority.
+    inputs.selector->require_unbound(strand, inputs.maps);
     // Both aliases retain exactly the same session owner, not a second
     // independent world admission list or account registry.
     auto bindings = SessionOwner::root_bindings(owner);
     auto selector = inputs.selector;
     auto maps = inputs.maps;
+    // MobZoneServices requires an enqueue provider at construction. Resolve
+    // the circular dependency through the same weak-root selector, before
+    // the world starts. No caller-supplied shadow queue is accepted.
+    inputs.zones.enqueue_wait = [selector](game::RuntimeZone& zone) {
+        selector->enqueue_wait(zone);
+    };
     auto update = [selector, action = std::move(bindings.update_admission)] { selector->pass(action); };
     auto update_zone = [selector, action = std::move(bindings.update_zone_wait_packets)](game::RuntimeZone& zone) {
         selector->pass([&] { action(zone); });

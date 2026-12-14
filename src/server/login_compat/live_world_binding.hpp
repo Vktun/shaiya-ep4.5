@@ -13,6 +13,7 @@ class ZoneSelector;
 // are installed here. Call and destroy on the shared world strand.
 struct RootInputs {
     std::shared_ptr<eternity::game::ServerMaps> maps;
+    // enqueue_wait must be empty; compose_root binds the actual root queue.
     eternity::game::MobZoneServicesInputs zones;
     std::unique_ptr<eternity::game::MobPool> mob_pool;
     eternity::game::MobPrimaryZoneTransport transport;

@@ -46,10 +46,10 @@ struct ZoneInputs {
     ZoneObjectPorts objects;
     std::function<std::uint32_t()> unix_time;
     std::function<game::ZoneLocalTime()> local_time;
-    std::function<void(game::RuntimeZone&)> enqueue_wait;
 };
 
 // The returned inputs borrow the exact pool transferred into WorldRoot.
+// Only compose_root completes enqueue_wait before creating MobZoneServices.
 // The caller retains it until composition and must drain zones before release.
 game::MobZoneServicesInputs make_zone_inputs(game::MobPool& pool, ZoneInputs inputs);
 }
