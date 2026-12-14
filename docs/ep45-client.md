@@ -1,0 +1,26 @@
+# CLIENT-001 / CLIENT-002 — 自主客户端通信基线
+
+正式客户端代码从 src/client 开始，独立实现，不复制其他 Episode 代码，不修改原版 Game.exe。当前可执行目标 ep45-client-login 仅是本机登录联调终端程序，不是完整游戏客户端。
+
+依据固定 Eternity 参考的已公开协议研究与本仓库服务端契约：2 字节小端总长度（2..2048）、A101 197 字节 RSA 公钥公告、随机 512 位秘密放入 128 字节小端原始 RSA、HMAC-SHA256、连续小端计数 AES-128 流、A102 账号和密码各最多 12 字节、A201 服务器列表。现代密码存储仍由服务端 AccountStore 完成，不依赖旧 MD5。旧协议不认证服务器公钥、不提供现代传输完整性，禁止公网/真实个人密码；本程序硬编码 127.0.0.1。只用于授权隔离环境。
+
+## Windows x86 构建
+
+在 Visual Studio 2022 + CMake + vcpkg 环境中安装 openssl:x86-windows，然后：
+
+```powershell
+cmake -S src/client -B build/client-win32 -A Win32 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x86-windows
+cmake --build build/client-win32 --config Release
+ctest --test-dir build/client-win32 -C Release --output-on-failure
+```
+
+Linux 独立根工程亦纳入客户端协议及本机 TCP 公钥公告测试。授权服务端实际启动后，可执行：
+
+```powershell
+build/client-win32/Release/ep45-client-login.exe --greeting-only 30800
+build/client-win32/Release/ep45-client-login.exe --login 30800
+```
+
+登录账号与密码通过交互输入，不接受命令行密码；密码终端不回显。登录成功只解析第一份 realm list（当前服务端仅一个 realm）；不发送服务器选择，不输出 token，不创建世界连接。测试验证实际 RSA 私钥反算、连续 AES 已知向量、凭据与列表解析及合成 TCP 分片公告。真实服务端联调尚未执行。
+
+原版完整客户端仍应通过授权来源取得并在 original/client 本地保存。精确版本与 SHA256 尚待真实文件确认；不能仅凭 EP4.5 标签推断协议匹配。后续优先完成 A202/A301 会话交接、五槽角色列表及创建协议，之后再处理真实地图资源、渲染和 UI。保持60级及全部原版玩法数值不变。

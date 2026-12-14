@@ -16,6 +16,10 @@ bash scripts/verify-ep45.sh independent
 
 构建依赖、日志及限制见 [构建基线](docs/ep45-baseline.md)。自动化运行记录见 [Actions](https://github.com/Vktun/shaiya-ep4.5/actions)。
 
+## 客户端
+
+自主 C++20 客户端登录通信核心已开始开发；当前仅本机联调程序，尚非完整 Game.exe。见 [客户端构建及兼容说明](docs/ep45-client.md)。
+
 ## 工程导航
 
 - [资源及数据库预检](docs/ep45-resource-preflight.md)

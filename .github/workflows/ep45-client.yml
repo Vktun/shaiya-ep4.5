@@ -1,0 +1,33 @@
+name: EP4.5 client Win32
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/client/**'
+      - 'tests/client_tcp_smoke.py'
+      - '.github/workflows/ep45-client.yml'
+  pull_request:
+    paths:
+      - 'src/client/**'
+      - 'tests/client_tcp_smoke.py'
+      - '.github/workflows/ep45-client.yml'
+permissions:
+  contents: read
+jobs:
+  win32:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install x86 OpenSSL
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x86-windows
+      - name: Configure Windows x86
+        shell: pwsh
+        run: cmake -S src/client -B build/client-win32 -A Win32 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x86-windows
+      - run: cmake --build build/client-win32 --config Release --parallel 2
+      - run: ctest --test-dir build/client-win32 -C Release --output-on-failure --no-tests=error
