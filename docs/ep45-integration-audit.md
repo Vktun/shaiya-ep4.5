@@ -12,3 +12,9 @@
 保存/重登比较工具独立 CI 已通过（49208775917）。授权 reference-link 仍需由有权使用参考工程的操作者确认后执行；未执行全库编译，不能把静态 API 检查说成链接成功。真实游戏服务器尚未组装启动，未执行客户端入图、移动、退出重登或战斗。不要在集成门槛解除前将 WORLD-016 标为完成。
 
 下一阶段普通攻击使用已存在的 MobCombatSchedulerZoneServices、VerticalCombatSchedulerWorld、VerticalCombatTargetSchedulerWorld 及 VerticalCombatViewNormalWorld。注意上游的 equipment-aware 调度在解除怪物变形后再读取武器，不能以提前读取的武器快照替代原版顺序；需验证真实目标、伤害、死亡、仇恨及装备磨损提供者，不添加空成功实现。
+
+## 本轮修复
+
+主地图 lease 接收内部 map index，不是外部 MapID。改用同一 authority.map_index(*map)，避免地图编号不连续或排序不同造成选择错误。原版 selector 不变。
+
+登录/roster 启动及 io.run 处理异常后尝试真实 transport drain；停止请求提交失败保持 pending，并由定时轮询重新提交，不将请求异常当作清理完成。已接受提交不重复注册回调；同步完成也支持。原始运行错误即使成功清理仍返回非零。二次清理异常或真实异步完成缺失仍为未验证故障路径，不声称完整恢复。新增独立测试覆盖拒绝、重试、去重和同步回调。完整服务端链接及真实网络测试尚未执行。

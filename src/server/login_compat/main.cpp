@@ -143,11 +143,21 @@ int main(int argc, char** argv) {
                 shutdown_poll.cancel(ignored);
             }
         };
+        asio::signal_set signals(io, SIGINT, SIGTERM);
+        auto submit_stops = [&] {
+            if (!drain->request(Endpoint::login, [&] {
+                server.stop([complete] { complete(Endpoint::login, true); });
+            })) std::cerr << "Login stop submission failed; retrying.\n";
+            if (roster && !drain->request(Endpoint::world, [&] {
+                roster->server().stop([complete](bool ok) { complete(Endpoint::world, ok); });
+            })) std::cerr << "World stop submission failed; retrying.\n";
+        };
         poll = [&] {
             if (drain->terminal()) return;
             shutdown_poll.expires_after(std::chrono::milliseconds(250));
             shutdown_poll.async_wait([&](const asio::error_code& error) {
                 if (error || drain->terminal()) return;
+                submit_stops();
                 // Retry only actual retained work, never mark it completed.
                 try {
                     if (drain->state(Endpoint::login) == Drain::State::pending) {
@@ -160,6 +170,7 @@ int main(int argc, char** argv) {
                         auto& world = roster->server();
                         if (world.pending_close_submissions()) world.retry_close_submissions();
                         if (world.pending_close_notifications()) world.retry_close_notifications();
+                        if (world.pending_retained_lookup_delivery_failures()) world.retry_retained_lookup_delivery_failures();
                     }
                 } catch (...) {
                     std::cerr << "Transport shutdown retry failed; cleanup is still pending.\n";
@@ -167,41 +178,52 @@ int main(int argc, char** argv) {
                 poll();
             });
         };
-        asio::signal_set signals(io, SIGINT, SIGTERM);
-        signals.async_wait([&](const asio::error_code& error, int) {
-            if (error || !drain->begin()) return;
+        auto begin_shutdown = [&] {
+            (void)drain->begin();
+            asio::error_code ignored;
+            signals.cancel(ignored);
             realms->replace({{0, 2, 0, 16, "EP4.5 Test"}});
-            try {
-                server.stop([complete] { complete(Endpoint::login, true); });
-            } catch (...) {
-                complete(Endpoint::login, false);
-                server.stop();
-            }
-            if (roster) {
-                try {
-                    roster->server().stop([complete](bool ok) { complete(Endpoint::world, ok); });
-                } catch (...) {
-                    complete(Endpoint::world, false);
-                    roster->server().stop();
-                }
-            }
+            submit_stops();
             poll();
+        };
+        signals.async_wait([&](const asio::error_code& error, int) {
+            if (!error) begin_shutdown();
         });
-        if (roster) {
-            roster->server().start();
-            realms->replace({{0, 0, 0, 16, "EP4.5 Test"}});
+        bool runtime_failed = false;
+        try {
+            // Both servers bind their acceptors during construction. Start may
+            // post handlers, so even a partial start must use the real drain.
+            if (roster) {
+                roster->server().start();
+                realms->replace({{0, 0, 0, 16, "EP4.5 Test"}});
+            }
+            server.start();
+            std::cout << "EP4.5 isolated login on 127.0.0.1:" << server.port()
+                      << (roster ? " (roster endpoint 127.0.0.1:30810; gameplay unavailable)"
+                                 : " (realm offline)") << std::endl;
+            io.run();
+        } catch (...) {
+            runtime_failed = true;
+            std::cerr << "Isolated startup or transport handler failed; draining.\n";
         }
-        server.start();
-        std::cout << "EP4.5 isolated login on 127.0.0.1:" << server.port()
-                  << (roster ? " (roster endpoint 127.0.0.1:30810; gameplay unavailable)"
-                             : " (realm offline)") << std::endl;
-        io.run();
+        if (!drain->terminal()) {
+            // A handler exception does not stop the context. A naturally
+            // exhausted context does require restart before new work.
+            runtime_failed = true;
+            if (io.stopped()) io.restart();
+            begin_shutdown();
+            // A prior failure may have interrupted begin_shutdown/poll after
+            // marking the drain started. Ensure submissions and polling resume.
+            submit_stops();
+            poll();
+            io.run();
+        }
         if (!drain->successful()) {
             std::cerr << "Transport shutdown did not complete successfully.\n";
             return 1;
         }
         std::cout << "Login and roster transport drained (no live world save claim).\n";
-        return 0;
+        return runtime_failed ? 1 : 0;
     } catch (...) {
         std::cerr << "Isolated EP4.5 startup failed. Check local SQL, credentials, assets and ports.\n";
         return 1;

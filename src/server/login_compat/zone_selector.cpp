@@ -60,7 +60,7 @@ game::RuntimeZone* ZoneSelector::select(game::VerticalWorldSession& session) noe
                 scope_.retain(Lease(std::move(lease)));
             }
         } else if (map->settings.create_type == 0) {
-            auto lease = authority->lease(user.map);
+            auto lease = authority->lease(authority->map_index(*map));
             if (!lease) return nullptr;
             lease.visit(inspect);
             scope_.retain(Lease(std::move(lease)));

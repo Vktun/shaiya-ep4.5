@@ -37,8 +37,20 @@ int main() {
 
         Drain failed(false);
         failed.begin();
-        require(failed.report(E::login, false) && failed.terminal() && !failed.successful(),
+        require(!failed.request(E::login, [] { throw std::runtime_error("submit failed"); }),
                 "Stop submission failure");
+        require(!failed.terminal() && failed.state(E::login) == S::pending,
+                "Rejected submission is not a completion");
+        int submissions=0;
+        require(failed.request(E::login,[&]{++submissions;}) &&
+                failed.request(E::login,[&]{++submissions;}) && submissions==1,
+                "Accepted stop registration must not be duplicated");
+        require(!failed.terminal(),"Wait for real completion");
+        require(failed.report(E::login,true) && failed.successful(),"Retried submission drained");
+        Drain synchronous(false);
+        synchronous.begin();
+        require(synchronous.request(E::login,[&]{synchronous.report(E::login,true);}) &&
+                synchronous.successful(),"Synchronous stop callback supported");
         return 0;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

@@ -25,6 +25,21 @@ public:
         state = ok ? State::complete : State::failed;
         return true;
     }
+    // A stop submission is not a completion. Retry rejected submissions
+    // without publishing a terminal state or installing duplicate callbacks.
+    // The submitter either accepts the callback or throws before acceptance.
+    template<class Submit> bool request(Endpoint endpoint, Submit&& submit) noexcept {
+        auto& pending = endpoint == Endpoint::login ? login_submitted_ : world_submitted_;
+        if (state(endpoint) != State::pending || pending) return true;
+        pending = true;
+        try {
+            submit();
+            return true;
+        } catch (...) {
+            if (state(endpoint) == State::pending) pending = false;
+            return false;
+        }
+    }
     State state(Endpoint endpoint) const noexcept {
         return endpoint == Endpoint::login ? login_ : world_;
     }
@@ -40,6 +55,7 @@ private:
         return value == State::complete || value == State::failed || value == State::absent;
     }
     bool started_ = false;
+    bool login_submitted_ = false, world_submitted_ = false;
     State login_ = State::idle;
     State world_;
 };
