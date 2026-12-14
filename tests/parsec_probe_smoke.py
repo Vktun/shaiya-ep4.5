@@ -83,4 +83,52 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result.returncode == 0 and report["resolved"] == 2 and report["unresolved"] == []
     result, report = cross(0)
     assert result.returncode == 1 and report["resolved"] == 0 and len(report["unresolved"]) == 2
-print("Pinned Parsec ANI/MLT/MON/Monster.SData adapter smoke passed.")
+    # EP4 Item: group count, record count, two names, 81 fixed bytes.
+    item = bytearray(81)
+    item[0:4] = bytes([1, 7, 3, 4])
+    struct.pack_into("<H", item, 4, 42)
+    struct.pack_into("<H", item, 26, 513)
+    item[32] = 9
+    struct.pack_into("<HH", item, 39, 123, 456)
+    struct.pack_into("<II", item, 67, 30000, 15000)
+    item[80] = 1
+    item_data = (struct.pack("<ii", 2, 0) + struct.pack("<i", 1) +
+                 name(b"sword") + name(b"fixture") + item)
+    result = call("item", item_data)
+    assert result["roundTrip"] and result["groups"] == 2
+    row = result["records"][0]
+    assert row["groupIndex"] == 1 and row["itemTypeId"] == 7
+    assert row["minLevel"] == 42 and row["reqLuc"] == 513 and row["range"] == 9
+    assert row["attack"] == 123 and row["attackAdd"] == 456
+    assert row["buyPrice"] == 30000 and row["sellPrice"] == 15000
+    for bad in (item_data[:-1], item_data+b"\0", item_data+b"\0"*50,
+                struct.pack("<ii",1,2147483647)):
+        call("item", bad, False)
+    # EP4 Skill: exactly three records per group; no per-group count.
+    def skill_row(level):
+        body = bytearray(116)
+        body[0] = level
+        struct.pack_into("<H",body,8,20+level)
+        struct.pack_into("<HH",body,40,11,22)
+        struct.pack_into("<H",body,45,33)
+        struct.pack_into("<H",body,68,444)
+        body[93] = 5
+        struct.pack_into("<H",body,94,666)
+        struct.pack_into("<H",body,114,7)
+        return name(b"skill")+name(b"fixture")+body
+    skill_data = struct.pack("<i",2) + b"".join(skill_row(i) for i in (1,2,3,1,2,3))
+    result = call("skill", skill_data)
+    assert result["roundTrip"] and result["groups"] == 2 and result["recordsPerGroup"] == 3
+    assert len(result["records"]) == 6
+    row = result["records"][4]
+    assert row["groupIndex"] == 1 and row["upstreamSkillId"] == 1 and row["skillLevel"] == 2
+    assert row["requiredLevel"] == 22 and row["sp"] == 11 and row["mp"] == 22
+    assert row["resetTime"] == 33 and row["damageHP"] == 444
+    assert row["abilityType3"] == 5 and row["abilityValue3"] == 666 and row["changeLevel"] == 7
+    for bad in (skill_data[:-1], skill_data+b"\0", skill_data+skill_row(4),
+                struct.pack("<i",2147483647)):
+        call("skill", bad, False)
+    encrypted = b"0001CBCEBC5B2784D3FC9A2A9DB84D1C3FEB6E99"+b"\0"*24
+    call("item", encrypted, False)
+    call("skill", encrypted, False)
+print("Pinned Parsec ANI/MLT/MON/Monster/Item/Skill adapter smoke passed.")

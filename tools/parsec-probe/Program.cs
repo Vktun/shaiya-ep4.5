@@ -6,11 +6,13 @@ using Parsec.Shaiya.Ani;
 using Parsec.Shaiya.Mlt;
 using Parsec.Shaiya.Mon;
 using Parsec.Shaiya.Monster;
+using Parsec.Shaiya.Item;
+using Parsec.Shaiya.Skill;
 
 // Local, read-only diagnostic adapter. Actual decoding is performed by Parsec.
-if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster"))
+if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster" && args[0] != "item" && args[0] != "skill"))
 {
-    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster PATH");
+    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster|item|skill PATH");
     return 2;
 }
 try
@@ -90,6 +92,82 @@ try
                 mesh = r.MeshIndex, texture = r.TextureIndex, alpha = (int)r.AlphaBlendingMode
             })
         }));
+    }
+    else if (args[0] == "item" || args[0] == "skill")
+    {
+        if (Parsec.Shaiya.SData.SData.IsEncrypted(data))
+            throw new InvalidDataException("Provide authorized plaintext SData");
+        bool itemMode = args[0] == "item";
+        int groups = Count(16384);
+        int total = 0;
+        for (int i = 0; i < groups; i++)
+        {
+            // Pinned Parsec EP4 branch: variable item count, exactly 3 skill
+            // records per group; two length-prefixed strings per record.
+            int records = itemMode ? Count(100000) : 3;
+            total += records;
+            if (total > 100000)
+                throw new InvalidDataException("Total record count outside probe budget");
+            for (int j = 0; j < records; j++)
+            {
+                Skip(Count(4096));
+                Skip(Count(16384));
+                Skip(itemMode ? 81 : 116);
+            }
+        }
+        End();
+        if (itemMode)
+        {
+            var item = ParsecReader.FromBuffer<Item>("Item.SData", data, Episode.EP4, Encoding.Latin1);
+            if (!data.SequenceEqual(item.GetBytes(Episode.EP4, Encoding.Latin1)))
+                throw new InvalidDataException("Item.SData round-trip differs from input");
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                format = "Item.SData", episode = "EP4", roundTrip = true,
+                groups = item.ItemGroups.Count,
+                records = item.ItemGroups.SelectMany((g, index) => g.ItemDefinitions.Select(r => new
+                {
+                    groupIndex = index, name = r.Name, description = r.Description,
+                    itemType = r.ItemType, itemTypeId = r.ItemTypeId, model = r.Model, icon = r.Icon,
+                    minLevel = r.MinLevel, country = r.Country, grow = r.Grow,
+                    reqStr = r.ReqStr, reqDex = r.ReqDex, reqRec = r.ReqRec,
+                    reqInt = r.ReqInt, reqWis = r.ReqWis, reqLuc = r.ReqLuc,
+                    range = r.Range, attackTime = r.AttackTime, slot = r.Slot, quality = r.Quality,
+                    attack = r.Attack, attackAdd = r.AttackAdd, def = r.Def, resist = r.Resist,
+                    hp = r.Hp, sp = r.Sp, mp = r.Mp, str = r.Str, dex = r.Dex, rec = r.Rec,
+                    intel = r.Int, wis = r.Wis, luc = r.Luc, buyPrice = r.BuyPrice, sellPrice = r.SellPrice,
+                    grade = r.Grade, drop = r.Drop, server = r.Server, count = r.Count
+                }))
+            }));
+        }
+        else
+        {
+            var skill = ParsecReader.FromBuffer<Skill>("Skill.SData", data, Episode.EP4, Encoding.Latin1);
+            if (!data.SequenceEqual(skill.GetBytes(Episode.EP4, Encoding.Latin1)))
+                throw new InvalidDataException("Skill.SData round-trip differs from input");
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                format = "Skill.SData", episode = "EP4", roundTrip = true,
+                groups = skill.SkillGroups.Count, recordsPerGroup = 3,
+                records = skill.SkillGroups.SelectMany((g, index) => g.SkillDefinitions.Select(r => new
+                {
+                    groupIndex = index, upstreamSkillId = r.SkillId, name = r.Name, description = r.Description,
+                    skillLevel = r.SkillLevel, requiredLevel = r.RequiredLevel,
+                    icon = r.Icon, animation = r.Animation, sound = r.Sound,
+                    grow = r.Grow, point = r.Point, typeAttack = r.TypeAttack, typeEffect = r.TypeEffect,
+                    typeDetail = r.TypeDetail, sp = r.SP, mp = r.MP, readyTime = r.ReadyTime,
+                    resetTime = r.ResetTime, attackRange = r.AttackRange, targetType = r.TargetType,
+                    keepTime = r.KeepTime, prevSkill = r.PrevSkill, successValue = r.SuccessValue,
+                    damageHP = r.DamageHP, damageSP = r.DamageSP, damageMP = r.DamageMP,
+                    timeDamageHP = r.TimeDamageHP, addDamageHP = r.AddDamageHP,
+                    abilityType1 = r.AbilityType1, abilityValue1 = r.AbilityValue1,
+                    abilityType2 = r.AbilityType2, abilityValue2 = r.AbilityValue2,
+                    abilityType3 = r.AbilityType3, abilityValue3 = r.AbilityValue3,
+                    healHP = r.HealHP, healSP = r.HealSP, healMP = r.HealMP,
+                    changeType = r.ChangeType, changeLevel = r.ChangeLevel
+                }))
+            }));
+        }
     }
     else if (args[0] == "monster")
     {
