@@ -18,3 +18,7 @@
 主地图 lease 接收内部 map index，不是外部 MapID。改用同一 authority.map_index(*map)，避免地图编号不连续或排序不同造成选择错误。原版 selector 不变。
 
 登录/roster 启动及 io.run 处理异常后尝试真实 transport drain；停止请求提交失败保持 pending，并由定时轮询重新提交，不将请求异常当作清理完成。已接受提交不重复注册回调；同步完成也支持。原始运行错误即使成功清理仍返回非零。二次清理异常或真实异步完成缺失仍为未验证故障路径，不声称完整恢复。新增独立测试覆盖拒绝、重试、去重和同步回调。完整服务端链接及真实网络测试尚未执行。
+
+## 实际 TCP 登录集成测试
+
+新增 ep45-login-tcp-smoke，使用真实 LoginServer 在本地临时端口监听，真实独立 SQLite 凭据、IdentityGate、LoginLimiter，以及固定参考工程已有的测试客户端工具（通过 include 使用，不复制源码）。测试错误密码、不存在/禁用账户、身份不匹配、正确 UID、离线 realm 拒绝切换、真实关闭回调和剩余认证工作。SQL 身份使用明确的测试 fixture，不连接真实 SQL；不创建角色、不启动 WorldRoot。仅加入有授权的参考链接构建，尚未执行。独立 CI 不能证明该测试通过。

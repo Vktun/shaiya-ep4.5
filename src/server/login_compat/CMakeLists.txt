@@ -59,3 +59,8 @@ target_link_libraries(ep45-zone-entry-view-test PRIVATE ep45-live-world)
 add_executable(ep45-world-link-check world_link_check.cpp)
 target_link_libraries(ep45-world-link-check PRIVATE
     "-Wl,--whole-archive" ep45-live-world "-Wl,--no-whole-archive")
+
+# Test-only peer helpers are borrowed from the pinned reference, not copied.
+add_executable(ep45-login-tcp-smoke login_tcp_smoke.cpp)
+target_include_directories(ep45-login-tcp-smoke PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-login-tcp-smoke PRIVATE ep45-auth eternity_login)
