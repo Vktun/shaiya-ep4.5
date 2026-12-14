@@ -42,3 +42,13 @@ python3 scripts/export_world_catalog.py --isolated-test --map-ini original/serve
 ```
 
 请输出到新文件，勿覆盖原版资源。工具先检查 Map.ini 的 BASE/MapCount、SET_ZONE_n/MapName 与实际文件，未指定 MapName 时使用编号加 .svmap；允许不同 ID 共用同一文件。Map ID 来源为配置而非 SQL 或文件名。SQL 先检查 PS_GameDefs.dbo.Mobs.MobID 可见性，再执行固定只读 SELECT TOP，不调用未知过程、不修改数据库；缺少该表/列即失败，不猜测替代结构。参考依据为固定 Eternity 9388749 的 definitions.cpp 中 MobID 字段及 map_config.cpp 中地图编号规则（仅参考契约，不复制源码）；原工程 tests/test_map_check.py 已包含共享 svmap 用例。输出 mobIds/mapIds 可直接供 audit_world 使用，maps 可复制进 resource_audit.maps；仍须检查额外未配置地图及目录是否覆盖。严格 INI 子集和 512 地图、100000 怪物预算是本工具约束；不等同原版 Win32 INI 解析，实际 SQL 表可见性与原版数据未验证。原版 map-check 使用向上取整位图长度的 81 格 fixture，而 Parsec 目前只接受整字节位图尺寸；因此不能将 Parsec 预检作为原版地图完整性的唯一门槛。
+
+## 授权 EP4.5 地图预检模式
+
+resource_audit 可显式选择 `"map_source": "reference"`，此时删除原来的 maps 列表（地图映射由现有授权 ServerMaps 加载器从 Map.ini 读取）。policy、probe、items、catalog 保持不变。默认或 `"map_source": "parsec"` 仍需显式 maps，且只用于诊断其已支持的格式，不会自动回退到参考组件。参考模式必须在每次执行时提供 --authorized-reference，即使只预检不启动，也不会由配置自动推断授权。固定使用 build/login-compat/ep45-map-check，不接受配置指定任意执行文件。
+
+```bash
+python3 scripts/launch_local.py --isolated-test --config .local/launch.json --authorized-reference
+```
+
+先完成授权参考构建。参考模式通过 audit_world.py 的 --reference-map-check 和 --map-ini 参数获取实际配置地图引用，要求目录 ID 与加载结果一致。检查报告必须标记正确的 mapSource，不允许静默切换解析器；Map.ini 和 NpcQuest.SData 使用启动器实际资源路径。两种模式保留 report/require 策略，失败均阻断，预检在 SQL 连接之前完成。授权 C++ 构建、真实资源以及实际运行仍需单独验证；独立 CI 使用模拟命令验证授权、参数和拒绝路径。

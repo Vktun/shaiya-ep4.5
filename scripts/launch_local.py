@@ -46,7 +46,15 @@ def config(path):
 
 
 def audit_config(value, base):
-    if not isinstance(value, dict) or set(value) != {"policy", "probe", "items", "catalog", "maps"}:
+    if not isinstance(value, dict):
+        raise ValueError("Invalid resource audit configuration")
+    source = value.get("map_source", "parsec")
+    if source not in ("parsec", "reference"):
+        raise ValueError("Unknown audit map source")
+    required = {"policy", "probe", "items", "catalog"}
+    if source == "parsec":
+        required.add("maps")
+    if set(value) != required | ({"map_source"} if "map_source" in value else set()):
         raise ValueError("Invalid resource audit configuration")
     if value["policy"] not in ("report", "require"):
         raise ValueError("Invalid resource audit policy")
@@ -57,6 +65,9 @@ def audit_config(value, base):
             raise ValueError("Invalid audit path")
         path = Path(raw)
         result[key] = path if path.is_absolute() else base / path
+    result["map_source"] = source
+    if source == "reference":
+        return result
     maps = value["maps"]
     if not isinstance(maps, list) or not 1 <= len(maps) <= 512:
         raise ValueError("Expected 1 to 512 explicit map mappings")
@@ -73,15 +84,19 @@ def audit_config(value, base):
     return result
 
 
-def run_resource_audit(value, map_ini, runner=subprocess.run):
+def run_resource_audit(value, map_ini, runner=subprocess.run, *, authorized_reference=False):
     options = value.get("resource_audit")
     if options is None:
         return None
+    source = options.get("map_source", "parsec")
     directory = map_ini.parent / "Map"
-    present = {p.name for p in directory.glob("*.svmap")}
-    mapped = {m["file"] for m in options["maps"]}
-    if mapped != present:
-        raise ValueError("Explicit audit mapping must cover every local svmap")
+    if source == "reference" and not authorized_reference:
+        raise ValueError("Reference map audit requires explicit authorization")
+    if source == "parsec":
+        present = {p.name for p in directory.glob("*.svmap")}
+        mapped = {m["file"] for m in options["maps"]}
+        if mapped != present:
+            raise ValueError("Explicit audit mapping must cover every local svmap")
     def regular(path):
         if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
             raise ValueError("Missing, empty or linked audit input")
@@ -90,8 +105,13 @@ def run_resource_audit(value, map_ini, runner=subprocess.run):
             regular(options["probe"]), "--items", regular(options["items"]),
             "--npcquest", regular(map_ini.parent / "NpcQuest.SData"),
             "--catalog", regular(options["catalog"])]
-    for mapping in options["maps"]:
-        argv.extend(["--map", str(mapping["id"]), regular(directory / mapping["file"])])
+    if source == "reference":
+        checker = executable(ROOT / "build/login-compat/ep45-map-check")
+        argv.extend(["--reference-map-check", regular(checker), "--map-ini",
+                     regular(map_ini), "--authorized-reference"])
+    else:
+        for mapping in options["maps"]:
+            argv.extend(["--map", str(mapping["id"]), regular(directory / mapping["file"])])
     # Do not pass SQL credentials to this independent resource tool.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ETERNITY_DB_", "EP45_AUDIT_"))}
     result = runner(argv, env=env, capture_output=True, text=True, timeout=300)
@@ -99,6 +119,7 @@ def run_resource_audit(value, map_ini, runner=subprocess.run):
         raise ValueError("Resource audit could not complete")
     report = json.loads(result.stdout)
     if (not isinstance(report, dict) or report.get("nativeBehaviorVerified") is not False
+            or report.get("mapSource") != ("authorized-reference" if source == "reference" else "parsec-diagnostic")
             or not isinstance(report.get("issues"), list)
             or bool(report["issues"]) != (result.returncode == 1)):
         raise ValueError("Invalid resource audit result")
@@ -167,12 +188,12 @@ def assets(value):
     return path.resolve(strict=True)
 
 
-def preflight(value, env, connect=connect_runtime):
+def preflight(value, env, connect=connect_runtime, *, authorized_reference=False):
     database = private_store(value["accounts"])
     identities = enabled_identities(database)
     map_ini = assets(value) if value["mode"] == "roster" else None
     if map_ini is not None:
-        run_resource_audit(value, map_ini)
+        run_resource_audit(value, map_ini, authorized_reference=authorized_reference)
     with closing(connect(env)) as db:
         cursor = db.cursor()
         report = check(cursor, value["mode"])
@@ -211,7 +232,7 @@ def main():
     try:
         value = config(args.config)
         env = runtime_environment(os.environ)
-        database, map_ini, count = preflight(value, env)
+        database, map_ini, count = preflight(value, env, authorized_reference=args.authorized_reference)
         print(f"Preflight passed: {value['mode']}; {count} enabled test identities. "
               "Metadata and file checks only; no live world.", flush=True)
         if not args.start:

@@ -108,7 +108,7 @@ class LaunchTests(unittest.TestCase):
     def test_resource_audit_report_and_require(self):
         value = self.audit_fixture()
         runner = Mock(return_value=Mock(returncode=1,stdout=json.dumps(
-            {"nativeBehaviorVerified":False,"issues":[{"kind":"missing-item"}]})))
+            {"nativeBehaviorVerified":False,"mapSource":"parsec-diagnostic","issues":[{"kind":"missing-item"}]})))
         with patch.dict(os.environ, {"ETERNITY_DB_PASSWORD":"secret"}):
             self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),1)
         args, kwargs = runner.call_args
@@ -119,7 +119,7 @@ class LaunchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_resource_audit(value,self.root/"Map.ini",runner)
         runner.return_value.returncode = 0
-        runner.return_value.stdout = '{"nativeBehaviorVerified":false,"issues":[]}'
+        runner.return_value.stdout = '{"nativeBehaviorVerified":false,"mapSource":"parsec-diagnostic","issues":[]}'
         self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),0)
 
     def test_resource_audit_aliases(self):
@@ -129,10 +129,49 @@ class LaunchTests(unittest.TestCase):
         raw = json.loads(self.cfg.read_text())
         raw["resource_audit"]["maps"] = value["resource_audit"]["maps"]
         value = self.read(raw)
-        runner = Mock(return_value=Mock(returncode=0,stdout='{"nativeBehaviorVerified":false,"issues":[]}'))
+        runner = Mock(return_value=Mock(returncode=0,stdout='{"nativeBehaviorVerified":false,"mapSource":"parsec-diagnostic","issues":[]}'))
         self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),0)
         self.assertEqual(runner.call_args.args[0][-6:],["--map","0",str(self.root/"Map/0.svmap"),
                                                       "--map","1",str(self.root/"Map/0.svmap")])
+
+    def test_reference_audit_requires_permission_and_uses_fixed_checker(self):
+        self.audit_fixture()
+        raw = json.loads(self.cfg.read_text())
+        options = raw["resource_audit"]
+        del options["maps"]
+        options["map_source"] = "reference"
+        value = self.read(raw)
+        runner = Mock(return_value=Mock(returncode=0,stdout=json.dumps(
+            {"nativeBehaviorVerified":False,"mapSource":"authorized-reference","issues":[]})))
+        checker = self.root / "ep45-map-check"
+        checker.write_bytes(b"fixture")
+        checker.chmod(0o700)
+        with patch("scripts.launch_local.executable",return_value=checker) as find:
+            with self.assertRaises(ValueError):
+                run_resource_audit(value,self.root/"Map.ini",runner)
+            runner.assert_not_called()
+            find.assert_not_called()
+            self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner,
+                                                 authorized_reference=True),0)
+            self.assertEqual(runner.call_args.args[0][-5:],
+                             ["--reference-map-check",str(checker),"--map-ini",
+                              str(self.root/"Map.ini"),"--authorized-reference"])
+            self.assertEqual(find.call_args.args[0].name,"ep45-map-check")
+            runner.return_value.stdout = '{"nativeBehaviorVerified":false,"mapSource":"parsec-diagnostic","issues":[]}'
+            with self.assertRaises(ValueError):
+                run_resource_audit(value,self.root/"Map.ini",runner,authorized_reference=True)
+        options["maps"] = [{"id":0,"file":"0.svmap"}]
+        with self.assertRaises(ValueError):
+            self.read(raw)
+
+    def test_reference_audit_blocks_before_sql(self):
+        self.audit_fixture()
+        raw = json.loads(self.cfg.read_text())
+        del raw["resource_audit"]["maps"]
+        raw["resource_audit"]["map_source"] = "reference"
+        value = self.read(raw)
+        with self.assertRaises(ValueError):
+            preflight(value,{},lambda env:self.fail("SQL must not open"))
 
     def test_resource_audit_failure_and_incomplete_mapping(self):
         value = self.audit_fixture()
