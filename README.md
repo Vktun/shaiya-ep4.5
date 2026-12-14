@@ -24,6 +24,7 @@ bash scripts/build-ep45.sh
 - [地图环境预初始化](docs/ep45-world-bootstrap.md)
 - [完整角色加载检查](docs/ep45-character-load.md)
 - [在线服务生命周期](docs/ep45-runtime-lifecycle.md)
+- [真实世界组装绑定](docs/ep45-live-world-binding.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)

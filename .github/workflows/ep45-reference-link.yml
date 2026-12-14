@@ -21,7 +21,7 @@ jobs:
       - run: git submodule update --init -- references/core/Eternity
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev libsqlite3-dev
       - run: cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check --parallel 2
+      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-live-world --parallel 2
       - name: Reject unsafe or incomplete startup arguments
         run: |
           set +e

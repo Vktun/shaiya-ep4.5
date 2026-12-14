@@ -38,3 +38,9 @@ target_link_libraries(ep45-map-check PRIVATE ep45-map-bootstrap)
 add_executable(ep45-character-check character_check_main.cpp)
 target_link_libraries(ep45-character-check PRIVATE ep45-map-bootstrap eternity_game eternity_storage)
 target_compile_options(ep45-character-check PRIVATE -Wall -Wextra -Wpedantic)
+
+# Actual world composition, compiled explicitly by the authorized workflow.
+add_library(ep45-live-world STATIC live_world_binding.cpp)
+target_include_directories(ep45-live-world PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ep45-live-world PUBLIC eternity_world eternity_game eternity_storage)
+target_compile_options(ep45-live-world PRIVATE -Wall -Wextra -Wpedantic)
