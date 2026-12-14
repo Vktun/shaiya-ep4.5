@@ -100,4 +100,42 @@ Texture decode_dds(View v){
     }
     return t;
 }
+
+Texture decode_tga(View v){
+    need(v.size()>=18,"Truncated TGA header");
+    const unsigned type=v[2],depth=v[16],descriptor=v[17];
+    need(v[1]==0&&(type==2||type==10)&&(depth==24||depth==32),
+         "Unsupported TGA image type or pixel depth");
+    need((descriptor&0xc0)==0&&((descriptor&15)==0||(depth==32&&(descriptor&15)==8)),
+         "Unsupported TGA descriptor");
+    Texture t;t.width=u16(v,12);t.height=u16(v,14);t.mips=1;t.format=TextureFormat::rgba8;
+    need(t.width&&t.height&&t.width<=4096&&t.height<=4096,"TGA dimensions outside decoder limit");
+    std::size_t pos=18+v[0],written=0;
+    const std::size_t total=std::size_t(t.width)*t.height,step=depth/8;
+    need(pos<=v.size(),"Truncated TGA ID");
+    t.rgba.resize(total*4);
+    auto pixel=[&](){
+        need(step<=v.size()-pos,"Truncated TGA pixel");
+        Pixel p{v[pos+2],v[pos+1],v[pos],255};
+        if(depth==32&&(descriptor&15)==8)p[3]=v[pos+3];
+        pos+=step;return p;
+    };
+    auto emit=[&](const Pixel& p){
+        auto x=written%t.width,y=written/t.width;
+        if(descriptor&0x10)x=t.width-1-x;
+        if(!(descriptor&0x20))y=t.height-1-y;
+        const auto offset=(y*t.width+x)*4;
+        std::copy(p.begin(),p.end(),t.rgba.begin()+offset);++written;
+    };
+    while(written<total){
+        if(type==2){emit(pixel());continue;}
+        need(pos<v.size(),"Truncated TGA packet");
+        const auto header=v[pos++];const std::size_t count=(header&127)+1;
+        need(count<=total-written,"TGA packet exceeds image");
+        if(header&128){const auto p=pixel();for(std::size_t i=0;i<count;++i)emit(p);}
+        else for(std::size_t i=0;i<count;++i)emit(pixel());
+    }
+    // TGA 2.0 may contain extension/developer areas and a footer.
+    return t;
+}
 }
