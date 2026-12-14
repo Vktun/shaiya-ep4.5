@@ -6,7 +6,7 @@ Ubuntu 24.04 / WSL2；先安装 cmake ninja-build g++ libssl-dev libsqlite3-dev 
 bash scripts/verify-ep45.sh independent
 ```
 
-根 CMake 仅构建本项目独立账号认证、Runtime 及恢复文件模块；一次 CTest 运行包含 8 个 C++ 测试目标、4 个 Python unittest 集合及 1 个实际账号 CLI 冒烟测试。不下载参考源码，不连接 SQL 或启动游戏。独立 CI 对所有 server、脚本、测试更改触发。
+根 CMake 仅构建本项目独立账号认证、Runtime 及恢复文件模块；一次 CTest 运行包含 8 个 C++ 测试目标、5 个 Python unittest 集合及 1 个实际账号 CLI 冒烟测试。不下载参考源码，不连接 SQL 或启动游戏。独立 CI 对所有 server、脚本、测试更改触发。
 
 授权链接使用同一执行入口（另需 unixodbc-dev libasio-dev）：
 
@@ -27,3 +27,5 @@ bash scripts/verify-ep45.sh --authorized-reference
 上一轮统一独立 CI 已通过（49213127787）。新增 SQL 元数据契约测试，不连接真实数据库。
 
 SQL 契约 CI 已通过（49213559177）。新增身份预检和绑定测试。
+
+新增本地启动配置与预检测试，上一轮身份绑定 CI 通过（49214364879）。

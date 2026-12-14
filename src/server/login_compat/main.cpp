@@ -32,9 +32,9 @@ using eternity::storage::SqlServerConfig;
 
 bool matches(const SqlServerConfig& config, std::int32_t uid, std::string_view username) {
     SqlServer sql(config);
-    const std::array<Parameter, 1> args{static_cast<std::int64_t>(uid)};
+    const std::array<Parameter, 2> args{static_cast<std::int64_t>(uid), std::string(username)};
     const auto rows = sql.query(
-        "SELECT UserUID, UserID FROM PS_UserData.dbo.Users_Master WHERE UserUID=?;", args);
+        "SELECT UserUID, UserID FROM PS_UserData.dbo.Users_Master WHERE UserUID=? OR UserID=?;", args);
     if (rows.size() != 1 || rows[0].rows.size() != 1 || rows[0].rows[0].size() != 2)
         return false;
     const auto& row = rows[0].rows[0];

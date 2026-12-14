@@ -1,0 +1,6 @@
+{
+  "mode": "roster",
+  "accounts": "../.local/accounts.sqlite",
+  "map_ini": "../original/server/Data/Map.ini",
+  "database_id": 1
+}
