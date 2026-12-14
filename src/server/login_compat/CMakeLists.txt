@@ -40,7 +40,7 @@ target_link_libraries(ep45-character-check PRIVATE ep45-map-bootstrap eternity_g
 target_compile_options(ep45-character-check PRIVATE -Wall -Wextra -Wpedantic)
 
 # Actual world composition, compiled explicitly by the authorized workflow.
-add_library(ep45-live-world STATIC mob_attack_binding.cpp mob_phase_binding.cpp live_world_binding.cpp live_world_lifecycle.cpp zone_object_services.cpp mob_runtime_owner.cpp actor_scene_binding.cpp zone_entry_binding.cpp zone_selector.cpp world_schedule.cpp movement_binding.cpp save_binding.cpp combat_zone_binding.cpp combat_runtime.cpp skill_learn_binding.cpp skill_effect_binding.cpp)
+add_library(ep45-live-world STATIC player_lifecycle_binding.cpp mob_attack_binding.cpp mob_phase_binding.cpp live_world_binding.cpp live_world_lifecycle.cpp zone_object_services.cpp mob_runtime_owner.cpp actor_scene_binding.cpp zone_entry_binding.cpp zone_selector.cpp world_schedule.cpp movement_binding.cpp save_binding.cpp combat_zone_binding.cpp combat_runtime.cpp skill_learn_binding.cpp skill_effect_binding.cpp)
 target_include_directories(ep45-live-world PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ep45-live-world PUBLIC ep45-runtime ep45-recovery eternity_login eternity_world eternity_game eternity_storage)
 target_compile_options(ep45-live-world PRIVATE -Wall -Wextra -Wpedantic)
@@ -268,3 +268,10 @@ target_link_libraries(ep45-reference-mob_ai_states_idle-test PRIVATE eternity_ga
 add_executable(ep45-reference-mob_ai_states_return-test "${REFERENCE}/tests/mob_ai_states_return_unit.cpp")
 target_include_directories(ep45-reference-mob_ai_states_return-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-mob_ai_states_return-test PRIVATE eternity_game)
+
+# Original ordinary death, rebirth, and the canonical damage ledger.
+foreach(lifecycle_case IN ITEMS damage mob_targeting_lifecycle mob_targeting_lifecycle_ordinary mob_drops_actor_rebirth)
+    add_executable(ep45-reference-${lifecycle_case}-test "${REFERENCE}/tests/${lifecycle_case}_unit.cpp")
+    target_include_directories(ep45-reference-${lifecycle_case}-test PRIVATE "${REFERENCE}/tests")
+    target_link_libraries(ep45-reference-${lifecycle_case}-test PRIVATE eternity_game)
+endforeach()

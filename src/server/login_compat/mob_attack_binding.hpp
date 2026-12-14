@@ -1,5 +1,6 @@
 #pragma once
 #include "combat_runtime.hpp"
+#include "player_lifecycle_binding.hpp"
 #include "eternity/game/vertical_mobs.hpp"
 #include "eternity/game/mob_log.hpp"
 #include "eternity/game/mob_targeting_lifecycle_ordinary.hpp"
@@ -20,7 +21,7 @@ struct NativeMobHitInputs {
     std::shared_ptr<game::ActorActionWorld> actions;
     std::shared_ptr<game::DuelWorld> duel;
     std::shared_ptr<game::UserPriorityAreaServices> priority;
-    std::shared_ptr<game::MobTargetingOrdinaryDeathWorld> death;
+    std::shared_ptr<RetainedDeathLifecycle> death;
     std::shared_ptr<game::VerticalCombatItemOptionWorld> options;
     std::function<void(game::Actor&)> stand;
     // Real CMob::Damage triple overload, not the entire death operation.

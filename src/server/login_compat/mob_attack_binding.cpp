@@ -41,7 +41,7 @@ void RetainedMobAttacks::attack(game::MobRuntime& mob,std::uint32_t now,game::Ac
     auto session=retain(mob,actor);
     auto p=inputs_.resolve(mob,*session);
     if(retain(mob,actor)!=session||!p.lifetime||!p.scene||!p.ledger||!p.blocks||!p.mirror||
-       !p.log||!p.actions||!p.duel||!p.priority||!p.death||!p.options||
+       !p.log||!p.actions||!p.duel||!p.priority||!p.death||!p.death->matches(*session)||!p.options||
        !p.stand||!p.reflect_damage||!p.original_mob_name)
         throw std::logic_error("Incomplete actual mob hit owners");
     const auto map=zone_.map->settings.id;
