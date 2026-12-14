@@ -28,6 +28,18 @@ struct NativeMobHitInputs {
                        const game::MobCombatCredit&)> reflect_damage;
     std::optional<std::string> original_mob_name;
 };
+// Per-cast original skill providers. The resolver pins the exact caster,
+// target and paired zone, including the original log and heal state owners.
+// Heal routing and attack coordination are supplied by pinned upstream code.
+struct NativeMobSkillInputs {
+    std::shared_ptr<void> lifetime;
+    std::shared_ptr<game::VerticalMobsSkillAttackWorld> attack;
+    std::shared_ptr<game::VerticalMobsPriorityHitTailWorld> views;
+    std::shared_ptr<game::MobLogTransport> log;
+    std::shared_ptr<game::VerticalMobsSkillHealWorld> heal;
+    std::optional<std::string> original_mob_name;
+    std::function<void(game::MobRuntime&,game::Actor&,const game::MobTargetingBindingSkill&)> debuff;
+};
 struct NativeMobAttackInputs {
     std::shared_ptr<void> lifetime;
     std::shared_ptr<const game::WorldAssets> assets;
@@ -38,9 +50,10 @@ struct NativeMobAttackInputs {
     std::shared_ptr<game::VerticalMobsReturnDependencies> returns;
     std::shared_ptr<const game::MobDeathExperience> death_rules;
     std::shared_ptr<MobRewardWorld> mob_death;
-    // Skill and non-normal attack operations only, never normal Attack again.
+    // Only the remaining non-normal branch, never a second Attack/UseSkill.
     std::shared_ptr<game::VerticalMobsStationaryAttackWorld> other;
     std::function<NativeMobHitInputs(game::MobRuntime&,game::VerticalWorldSession&)> resolve;
+    std::function<NativeMobSkillInputs(game::MobRuntime&,game::VerticalWorldSession&,const game::MobTargetingBindingSkill&)> resolve_skill;
 };
 
 class RetainedMobAttacks final:public game::VerticalMobsStationaryAttackWorld {

@@ -10,7 +10,7 @@ RetainedMobAttacks::RetainedMobAttacks(Root::Strand strand,std::weak_ptr<Session
     if(!strand_.running_in_this_thread()||owner_.expired()||!zone.map||!zone.mobs||!zone.users||
        !inputs_.lifetime||!inputs_.assets||!inputs_.catalog||!inputs_.random||!inputs_.stack||
        !inputs_.ai||!inputs_.returns||!inputs_.death_rules||!inputs_.mob_death||
-       !inputs_.other||!inputs_.resolve)
+       !inputs_.other||!inputs_.resolve||!inputs_.resolve_skill)
         throw std::invalid_argument("Incomplete real mob attack owners");
 }
 bool RetainedMobAttacks::matches(const game::RuntimeZone& zone,const game::WorldAssets& assets,
@@ -68,7 +68,7 @@ void RetainedMobAttacks::attack(game::MobRuntime& mob,std::uint32_t now,game::Ac
         *inputs_.returns,user_death,options);
     const game::MobLogContext context{static_cast<std::uint16_t>(map),*p.original_mob_name};
     game::VerticalMobsNormalAttackComposition normal(*inputs_.catalog,*inputs_.random,*p.blocks,
-        *p.mirror,context,*p.log,*p.actions,*p.duel,tail,*inputs_.death_rules,*inputs_.mob_death,*inputs_.other);
+        *p.mirror,context,*p.log,*p.actions,*p.duel,tail,*inputs_.death_rules,*inputs_.mob_death,*this);
     // Mob phase already pins the mob. This pass delays session finalization,
     // not zone/grid removal; providers must prohibit destructive reentry.
     session->begin_admission_pass();
@@ -81,11 +81,39 @@ void RetainedMobAttacks::use_skill(game::MobRuntime& mob,std::uint32_t now,game:
     auto session=retain(mob,actor);
     if(inputs_.catalog->skill(skill.id)!=&skill)
         throw std::logic_error("Foreign mob skill definition");
-    inputs_.other->use_skill(mob,now,actor,skill);
+    auto p=inputs_.resolve_skill(mob,*session,skill);
+    if(retain(mob,actor)!=session||inputs_.catalog->skill(skill.id)!=&skill||
+       !p.lifetime||!p.attack||!p.views||!p.log||!p.heal||!p.original_mob_name||!p.debuff)
+        throw std::logic_error("Incomplete retained mob skill owners");
+    const auto map=zone_.map->settings.id;
+    if(map<0||map>65535||inputs_.assets->maps.find(static_cast<std::uint16_t>(map))!=zone_.map)
+        throw std::logic_error("Foreign mob skill map");
+    const game::MobLogContext context{static_cast<std::uint16_t>(map),*p.original_mob_name};
+    class Other final:public game::VerticalMobsBoundSkillHealEffects {
+    public:
+        Other(const game::MobTargetingBindingCatalog& catalog,const game::MobLogContext& context,
+              NativeMobSkillInputs& p)
+            :game::VerticalMobsBoundSkillHealEffects(catalog,*p.views,context,*p.log,*p.heal),ports_(p){}
+        void debuff(game::MobRuntime& mob,game::Actor& actor,const game::MobTargetingBindingSkill& skill) override {
+            ports_.debuff(mob,actor,skill);
+        }
+    private:
+        NativeMobSkillInputs& ports_;
+    } other(*inputs_.catalog,context,p);
+    game::VerticalMobsBoundSkillEffects effects(*p.attack,*inputs_.death_rules,*inputs_.mob_death,other);
+    // UseSkill owns its original effect dispatch. Do not replay its prefix
+    // or alter the attack-slot cooldown written by the AI caller.
+    session->begin_admission_pass();
+    try{game::vertical_mobs_use_skill(mob,now,actor,skill,effects);}
+    catch(...){session->end_admission_pass();throw;}
+    session->end_admission_pass();
 }
 void RetainedMobAttacks::other_attack(game::MobRuntime& mob,std::uint32_t now,game::Actor& actor,std::size_t slot){
     auto session=retain(mob,actor);
     if(slot>=3)throw std::out_of_range("Invalid mob attack slot");
-    inputs_.other->other_attack(mob,now,actor,slot);
+    session->begin_admission_pass();
+    try{inputs_.other->other_attack(mob,now,actor,slot);}
+    catch(...){session->end_admission_pass();throw;}
+    session->end_admission_pass();
 }
 }

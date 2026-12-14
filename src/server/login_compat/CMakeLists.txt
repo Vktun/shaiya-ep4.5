@@ -256,3 +256,15 @@ foreach(mob_case IN ITEMS vertical_mobs vertical_mobs_actor vertical_mobs_cursor
     target_include_directories(ep45-reference-${mob_case}-test PRIVATE "${REFERENCE}/tests")
     target_link_libraries(ep45-reference-${mob_case}-test PRIVATE eternity_game)
 endforeach()
+
+add_executable(ep45-reference-mob_targeting_find-test "${REFERENCE}/tests/mob_targeting_find_unit.cpp")
+target_include_directories(ep45-reference-mob_targeting_find-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_targeting_find-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_ai_states_idle-test "${REFERENCE}/tests/mob_ai_states_idle_unit.cpp")
+target_include_directories(ep45-reference-mob_ai_states_idle-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_ai_states_idle-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_ai_states_return-test "${REFERENCE}/tests/mob_ai_states_return_unit.cpp")
+target_include_directories(ep45-reference-mob_ai_states_return-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_ai_states_return-test PRIVATE eternity_game)
