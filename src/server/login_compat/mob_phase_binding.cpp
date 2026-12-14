@@ -11,6 +11,9 @@ NativeMobZone::NativeMobZone(game::RuntimeZone& zone,NativeMobZoneInputs p)
        &inputs_.init->random!=inputs_.random.get())
         throw std::invalid_argument("Incomplete or foreign native mob zone providers");
     check(zone);
+    if(!inputs_.attacks->matches(zone,*inputs_.assets,*inputs_.catalog,*inputs_.random,
+                                  *inputs_.stack,*inputs_.ai,*inputs_.returns))
+        throw std::logic_error("Mob idle and attack owners differ");
     idle_=std::make_unique<game::VerticalMobsNativeZoneIdle>(zone,*inputs_.random,
         *inputs_.stack,*inputs_.catalog,*inputs_.ai,*inputs_.returns);
 }

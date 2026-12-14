@@ -1,5 +1,6 @@
 #pragma once
 #include "live_world_binding.hpp"
+#include "mob_attack_binding.hpp"
 #include "eternity/game/vertical_mobs.hpp"
 #include "eternity/game/world_primary_frame_prefix.hpp"
 #include "eternity/game/world_assets.hpp"
@@ -21,7 +22,7 @@ struct NativeMobZoneInputs {
     std::shared_ptr<game::VerticalMobsAiStateOwners> ai;
     std::shared_ptr<game::VerticalMobsReturnDependencies> returns;
     std::shared_ptr<game::VerticalMobsActorCombatWorld> combat;
-    std::shared_ptr<game::VerticalMobsStationaryAttackWorld> attacks;
+    std::shared_ptr<RetainedMobAttacks> attacks;
     std::shared_ptr<game::LinkedMobWorld> linked;
     std::function<void(game::RuntimeZone&,std::uint32_t)> traps;
 };
