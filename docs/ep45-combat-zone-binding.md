@@ -13,3 +13,5 @@
 ## 单一相位接入候选
 
 compose_scheduled_root 现要求 ResolveCombatWorld，不再接受 legacy PrimaryUserAttackServices。由既有 Root driver 的 update 回调按公开 phase API 编排原有顺序，玩家攻击唯一入口 poll_equipment_attack_zone，100ms unsigned deadline 仅在完整攻击 pass 后推进。旧 phase 不绑定，旧 combined frame API 不可误用。其余 phase 自身计时及 DB/send driver 保留。Root driver 在 callback 前完成实际 FIFO promotion，ZoneSelector 成功 enqueue 后增加收据计数，callback 由累计 enqueue 减实际 pending_count 推导本帧 promotion dirty 标志；不维护第二地图列表，不再次 promote。前提：所有正常 instance enqueue 经过同一 selector，只有原 driver 晋升，外部不得直接操作 active/pending list；关闭 promotion 不进入正常 frame。收据倒退或 pending 越界即拒绝。独立测试覆盖相位顺序、100ms攻击、中断、不重复已执行攻击、dirty 条件及收据边界。仍待授权 whole-archive 构建及真实运行时/客户端差分，不能认定原版等价或可玩。
+
+[真实战斗上下文工厂](ep45-combat-runtime.md) 已组装目标、距离、装备、伤害/死亡协调与仇恨现有组件；仍需具体奖励、技能及实际 runtime provider，不声称战斗完成。
