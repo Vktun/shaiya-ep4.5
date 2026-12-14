@@ -28,6 +28,7 @@ bash scripts/build-ep45.sh
 - [地图对象池与服务绑定](docs/ep45-zone-objects.md)
 - [怪物池及持续技能运行时](docs/ep45-mob-runtime.md)
 - [Actor 场景与原版广播](docs/ep45-actor-scene.md)
+- [原版入图与实体快照绑定](docs/ep45-zone-entry.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
