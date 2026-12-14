@@ -16,3 +16,9 @@ python3 tests/parsec_probe_smoke.py tools/parsec-probe/bin/Release/net10.0/Parse
 Upstream README states tested episodes 5, 6 and 8; EP4 enum is not evidence of EP4.5 compatibility. Synthetic tests are independent fixture bytes; real EP4.5 samples and original behavior comparison remain required. Do not run against untrusted external assets or deploy as a network service.
 
 MON uses the upstream `Mon`, `MonRecord`, `MonObject` and `MonEffect` APIs at the same pinned MIT revision. Reports record index (not a verified Monster.SData model ID), nine animation references, sound/effect references, mesh/texture pairs, height and bone/effect pairs. Rejects MO4 and unknown signatures in the EP4 diagnostic; no claim that every EP4.5 region uses MO2. Does not resolve paths or play animations. Synthetic fixture and malformed-input checks are included.
+
+### Monster.SData and model-reference audit
+
+`dotnet tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll monster /path/to/plain/Monster.SData` invokes the pinned upstream `Monster` and `MonsterRecord` classes; checks the 31-byte fixed record body, strict counts and byte round-trip. Encrypted files are deliberately rejected in this mode. No values are changed.
+
+`python3 tools/parsec-probe/audit_models.py tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll Monster.SData monster.MON --index-base 1` checks the explicitly selected hypothesis `MON index = ModelId - index_base` (0 or 1). Nonzero exit means unresolved references or parser failure. This is an audit of a caller-supplied mapping, not a verified original rule; no automatic selection or Monster ID inference. Results do not prove that an in-range model is the correct one. Use only authorized local plaintext data.

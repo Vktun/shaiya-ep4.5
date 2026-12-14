@@ -5,11 +5,12 @@ using Parsec.Common;
 using Parsec.Shaiya.Ani;
 using Parsec.Shaiya.Mlt;
 using Parsec.Shaiya.Mon;
+using Parsec.Shaiya.Monster;
 
 // Local, read-only diagnostic adapter. Actual decoding is performed by Parsec.
-if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon"))
+if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster"))
 {
-    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon PATH");
+    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster PATH");
     return 2;
 }
 try
@@ -87,6 +88,36 @@ try
             meshes = mlt.MeshNames, textures = mlt.TextureNames,
             records = mlt.Records.Select(r => new {
                 mesh = r.MeshIndex, texture = r.TextureIndex, alpha = (int)r.AlphaBlendingMode
+            })
+        }));
+    }
+    else if (args[0] == "monster")
+    {
+        if (Parsec.Shaiya.SData.SData.IsEncrypted(data))
+            throw new InvalidDataException("Provide authorized plaintext Monster.SData");
+        int records = Count(100000);
+        for (int i = 0; i < records; i++)
+        {
+            Skip(Count(1024)); // Name
+            Skip(31); // Fixed fields in the pinned MonsterRecord layout
+        }
+        End();
+        var monsters = ParsecReader.FromBuffer<Monster>("Monster.SData", data, Episode.EP4, Encoding.Latin1);
+        if (!data.SequenceEqual(monsters.GetBytes(Episode.EP4, Encoding.Latin1)))
+            throw new InvalidDataException("Monster.SData round-trip differs from input");
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            format = "Monster.SData", episode = "EP4", roundTrip = true,
+            records = monsters.Records.Select((r, index) => new
+            {
+                index, name = r.MobName, modelId = r.ModelId, level = r.Level,
+                ai = r.Ai, hp = r.Hp, day = r.Day, size = r.Size, element = r.Element,
+                normalTime = r.NormalTime, normalStep = r.NormalStep,
+                chaseTime = r.ChaseTime, chaseStep = r.ChaseStep,
+                attackType1 = r.AttackType1, attackAni1 = r.AttackAni1,
+                attackType2 = r.AttackType2, attackAni2 = r.AttackAni2,
+                attackType3 = r.AttackType3, attackAni3 = r.AttackAni3,
+                attackPlus3 = r.AttackPlus3, questItemId = r.QuestItemId
             })
         }));
     }
