@@ -43,4 +43,16 @@ with tempfile.TemporaryDirectory() as directory:
     assert b"row=0 model=12 level=3 hp=100 ai=1 size=2 element=4" in call("monster-info",u32(1)+body)
     for bad in (u32(1)+body[:-1],u32(2)+body,u32(1)+body+b"\0",b"0001CBCEBC5B2784D3FC9A2A9DB84D1C3FEB6E99"+b"\0"*24):
         call("monster-info",bad,1)
-print("DDS pixel and plain Monster.SData fixtures passed.")
+    # WLD material metadata: raw names, coverage, and unassigned sentinel.
+    fixed=lambda value: value.ljust(256,b"\0")
+    layer=lambda tex,tile,sound: fixed(tex)+struct.pack("<f",tile)+fixed(sound)
+    field=b"FLD\0"+u32(4)+b"\0"*18+bytes([0,1,0,255,1,0,0,1,255])+u32(2)
+    field+=layer(b"grass.tga",4,b"walk.wav")+layer(b"rock\x81.tga",8,b"stone.wav")
+    info=call("wld-materials",field)
+    assert b"FLD materials=2 unassigned=2" in info
+    assert b"layer=0 samples=4 tile_size=4 texture_hex=67726173732e746761" in info
+    assert b"layer=1 samples=3 tile_size=8 texture_hex=726f636b812e746761" in info
+    call("wld-materials",field[:-1],1)
+    bad=bytearray(field);bad[26]=2
+    call("wld-materials",bytes(bad),1)
+print("DDS, plain Monster.SData and WLD material fixtures passed.")
