@@ -194,3 +194,6 @@ target_link_libraries(ep45-reference-user_skill_runtime_attack-test PRIVATE eter
 add_executable(ep45-reference-vertical_combat_range-test "${REFERENCE}/tests/vertical_combat_range_unit.cpp")
 target_include_directories(ep45-reference-vertical_combat_range-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-vertical_combat_range-test PRIVATE eternity_game)
+
+add_executable(ep45-drop-replica-guard-test drop_replica_guard_test.cpp)
+target_link_libraries(ep45-drop-replica-guard-test PRIVATE eternity_game)

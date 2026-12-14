@@ -1,5 +1,6 @@
 #include "movement_binding.hpp"
 #include "synchronous_route.hpp"
+#include "drop_replica_guard.hpp"
 #include "eternity/game/vertical_world_inventory_pickup.hpp"
 #include <stdexcept>
 #include <set>
@@ -91,7 +92,100 @@ MoveGameplay::Other bind_inventory_dispatch(Root::Strand strand,
             catch(...) {live->stop();throw;}
             live->stop();
         } else {
-            (void)game::vertical_inventory_guarded_drop_request(actor,packet,*p.drop,*p.pool,actions);
+            auto save=world->runtime().save_binding(session);
+            if(!save||!save->owns_session(session)||!session.character())
+                throw std::logic_error("Drop has no matching save binding");
+            DropReplicaGuard replica(session.character()->replica(),save->save_mutex(),
+                session.account_id(),actor.id(),[&](const eternity::net::Packet& bytes){return save->apply(bytes);});
+            using Identity=DropReplicaGuard::Identity;
+            auto slot_identity=[&](std::uint8_t bag,std::uint8_t slot)->std::optional<Identity>{
+                auto held=actor.retained_inventory_item(bag,slot);
+                if(!held){
+                    if(!actor.inventory_slot_empty(bag,slot))
+                        throw std::logic_error("Drop has value-only inventory slot");
+                    return {};
+                }
+                auto* item=held->item;
+                if(!item||held->pool!=p.pool.get()||!p.pool->is_allocated(*item)||
+                   item->zone||item->cell||!item->definition||
+                   p.assets->items.find(item->item.type,item->item.type_id)!=item->definition||
+                   item->item.bag!=bag||item->item.slot!=slot)
+                    throw std::logic_error("Foreign drop source");
+                const auto& rows=actor.inventory();
+                const auto match=[&](const game::PlayerItem& row){return row.bag==bag&&row.slot==slot;};
+                const auto row=std::find_if(rows.begin(),rows.end(),match);
+                if(row==rows.end()||std::count_if(rows.begin(),rows.end(),match)!=1||
+                   row->uid!=item->item.uid||row->count!=item->item.count)
+                    throw std::logic_error("Drop source mirror differs");
+                return Identity{row->uid,row->count};
+            };
+            struct DropActions final:game::VerticalInventoryActions {
+                game::VerticalInventoryActions& inner;
+                DropReplicaGuard& replica;
+                decltype(slot_identity)& identity;
+                const eternity::net::Packet& packet;
+                DropActions(game::VerticalInventoryActions& a,DropReplicaGuard& r,
+                    decltype(slot_identity)& i,const eternity::net::Packet& bytes)
+                    :inner(a),replica(r),identity(i),packet(bytes){}
+                void cancel_action_exchange(game::Actor& a) override {inner.cancel_action_exchange(a);}
+                void end_shop(game::Actor& a) override {
+                    inner.end_shop(a);
+                    if(packet[2]==0||packet[2]>=6||packet[3]>=24)
+                        throw std::logic_error("Drop source changed outside ordinary DB bag domain");
+                    replica.prepare(packet[2],packet[3],identity(packet[2],packet[3]));
+                }
+                bool pickup_checks() override {return inner.pickup_checks();}
+            } drop_actions(actions,replica,slot_identity,packet);
+            // Only the DB removal is replaced. The same original drop handler
+            // retains the existing UID, time, log, exchange and zone providers.
+            struct DropWorld final:game::ItemDropWorld {
+                game::ItemDropWorld& inner;DropReplicaGuard& replica;
+                decltype(slot_identity)& identity;decltype(validate)& check;
+                DropWorld(game::ItemDropWorld& w,DropReplicaGuard& r,
+                    decltype(slot_identity)& i,decltype(validate)& c)
+                    :inner(w),replica(r),identity(i),check(c){}
+                void send_inventory_database(const eternity::net::Packet& bytes) override {
+                    check();
+                    if(bytes.size()!=9||bytes[6]==0||bytes[6]>=6||bytes[7]>=24)
+                        throw std::logic_error("Unexpected ordinary drop DB packet");
+                    replica.remove(bytes,identity(bytes[6],bytes[7]));check();
+                }
+                void send_money_database(const eternity::net::Packet&) override {
+                    throw std::logic_error("Unexpected money DB packet during ordinary drop");
+                }
+                std::uint32_t lock_inventory_party(game::Actor& a) override{return inner.lock_inventory_party(a);}
+                void unlock_inventory_party(std::uint32_t n) noexcept override{inner.unlock_inventory_party(n);}
+                std::optional<bool> inventory_party_kind(const game::Actor& a) override{return inner.inventory_party_kind(a);}
+                void send_inventory_party(game::Actor& a,const eternity::net::Packet& bytes) override{inner.send_inventory_party(a,bytes);}
+                std::string inventory_item_name(const game::ItemDefinition& i) override{return inner.inventory_item_name(i);}
+                std::string inventory_drop_user_name(game::Actor& a,std::uint32_t id,bool z) override{return inner.inventory_drop_user_name(a,id,z);}
+                bool return_inventory_item(game::Actor& a,game::GroundItem& i) override{return inner.return_inventory_item(a,i);}
+                game::GameLogSubject money_log_subject(const game::Actor& a) override{return inner.money_log_subject(a);}
+                std::chrono::sys_seconds money_local_calendar() override{return inner.money_local_calendar();}
+                void send_money_log(const eternity::net::Packet& bytes) override{inner.send_money_log(bytes);}
+                game::Actor* find_exchange_user(game::Actor& a,std::uint32_t id) override{return inner.find_exchange_user(a,id);}
+                void negative_craft_reduction(const game::PlayerItem& i,std::int32_t n) override{inner.negative_craft_reduction(i,n);}
+                game::UserPosition drop_position(const game::Actor& a) override{check();return inner.drop_position(a);}
+                std::uint64_t next_drop_uid() override{return inner.next_drop_uid();}
+                std::uint32_t drop_make_time() override{return inner.drop_make_time();}
+                bool enter_dropped_item(game::Actor& a,game::GroundItem& i) override{
+                    check();
+                    if(!replica.sent())throw std::logic_error("Drop published before DB removal");
+                    const auto entered=inner.enter_dropped_item(a,i);check();
+                    if(!entered)throw std::logic_error("Live drop provider refused ground publication");
+                    return true;
+                }
+            } drop_world(*p.drop,replica,slot_identity,validate);
+            session.begin_admission_pass();
+            try{
+                const auto result=game::vertical_inventory_guarded_drop_request(actor,packet,
+                    drop_world,*p.pool,drop_actions);
+                const bool removed=result.drop_result==game::ItemDropResult::whole||
+                                   result.drop_result==game::ItemDropResult::partial;
+                if(removed!=replica.sent())throw std::logic_error("Drop result and DB removal differ");
+                validate();
+            }catch(...){session.end_admission_pass();throw;}
+            session.end_admission_pass();
         }
         // The native handler already produced its original reply or ignore
         // outcome. No second dispatch, grant or synthetic response here.
