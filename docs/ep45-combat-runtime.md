@@ -43,3 +43,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 并行提交 7a67cd8 已将 mob_loot、deliver_mob_drop、place_mob_drop_money 接入 MobRewardWorld。后续 MobLootCatalogOwner 从同一 WorldAssets 的 Items SQL 结果加载固定上游 MobDropCatalogDefinitions，继承 canonical ItemDefinition 的 quest_start 标记，保留原始目录条目、grade/limit 状态及序列掉落配置。直接调用 initialize_mob_drop_catalog 和 MobDropSequenceConfiguration，不重写概率或限制。调用者需在世界 executor 停止时构造一次，并跨全部死亡回调共享同一 owner、catalog lock 与 RNG；不能逐次重建。run_mob_loot 拒绝与 MobLootTables 不同 WorldAssets 的目录，并用同一 owner 处理任务物品和 grade/sequence 查询。仍缺正式启动组装、真实 SequenceItemCreate.ini、实际 loot projections、UID/clock、背包持久化及日志 provider。授权构建和真实数据未执行；此变更不证明掉落可玩。
 
 授权验收额外引用固定上游 mob_drops_catalog 与 mob_drops_sequence 两组 oracle 测试；未执行授权构建。
+
+## 共享物品身份与保存验收
+
+保留并行提交 54fc7b6 的拾取/丢弃分发与 103f2f8 的原版库存 oracle。MobDropIdentityServices 固定掉落创建的 canonical ItemDefinition、真实 make_time 及共享 ItemIds::raw_next；原版创建函数仍只加一次 server_id。run_mob_loot 在任何 RNG/物品分配前检查同一 WorldAssets、GroundItemPool 与 server_id。调用方仍需提供同一世界的 ItemIds、真实时钟、背包 recipient 与 log 服务，且确保交易、任务、拾取等使用同一物品池及 UID owner；此适配不自行创建生成器、不证明该组装已经存在。新增五组授权验收目标：item_ids、inventory_save、inventory_replica_flow、vertical_world_inventory_session、vertical_world_inventory_quest，引用固定上游测试及原始 oracle。未执行授权构建，实际持久化与重登仍待验证。

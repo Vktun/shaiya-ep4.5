@@ -129,3 +129,23 @@ foreach(inventory_case IN ITEMS inventory item_pick vertical_inventory)
     target_include_directories(ep45-reference-${inventory_case}-test PRIVATE "${REFERENCE}/tests")
     target_link_libraries(ep45-reference-${inventory_case}-test PRIVATE eternity_game)
 endforeach()
+
+add_executable(ep45-reference-item_ids-test "${REFERENCE}/tests/item_ids_unit.cpp")
+target_include_directories(ep45-reference-item_ids-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-item_ids-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-inventory_save-test "${REFERENCE}/tests/inventory_save_unit.cpp")
+target_include_directories(ep45-reference-inventory_save-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-inventory_save-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-inventory_replica_flow-test "${REFERENCE}/tests/inventory_replica_flow_unit.cpp")
+target_include_directories(ep45-reference-inventory_replica_flow-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-inventory_replica_flow-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-vertical_world_inventory_session-test "${REFERENCE}/tests/vertical_world_inventory_session_unit.cpp")
+target_include_directories(ep45-reference-vertical_world_inventory_session-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-vertical_world_inventory_session-test PRIVATE eternity_world eternity_quest_start_items_actor)
+
+add_executable(ep45-reference-vertical_world_inventory_quest-test "${REFERENCE}/tests/vertical_world_inventory_quest_unit.cpp")
+target_include_directories(ep45-reference-vertical_world_inventory_quest-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-vertical_world_inventory_quest-test PRIVATE eternity_world eternity_quest_start_items_actor)

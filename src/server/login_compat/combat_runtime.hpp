@@ -8,6 +8,7 @@
 #include "eternity/game/user_priority_area.hpp"
 #include "eternity/game/vertical_world_session.hpp"
 #include "eternity/game/mob_drops_delivery.hpp"
+#include "eternity/game/item_ids.hpp"
 #include "eternity/game/mob_drops_catalog.hpp"
 #include "eternity/game/mob_drops_sequence.hpp"
 #include <optional>
@@ -140,6 +141,46 @@ public:
     virtual void log_money(std::int32_t)=0;
     virtual void give_money(game::MobLootUser&,std::int32_t)=0;
 };
+// Bind the canonical item identity and UID generation before any drop is
+// allocated. The real world must share the same ItemIds and pool with
+// inventory, trade, quest rewards and restoration. No per-death generator.
+class MobDropIdentityServices : public game::MobDropDeliveryServices {
+public:
+    MobDropIdentityServices(std::shared_ptr<void> lifetime,
+        std::shared_ptr<const game::WorldAssets> assets,
+        std::shared_ptr<game::GroundItemPool> pool,
+        std::shared_ptr<game::ItemIds> ids,
+        std::uint8_t server_id,std::function<std::uint32_t()> make_time)
+        :lifetime_(std::move(lifetime)),assets_(std::move(assets)),
+         pool_(std::move(pool)),ids_(std::move(ids)),server_id_(server_id),
+         make_time_(std::move(make_time)) {
+        if(!lifetime_||!assets_||!pool_||!ids_||!server_id_||!make_time_)
+            throw std::invalid_argument("Incomplete retained item identity owners");
+    }
+    const game::ItemDefinition& definition(const game::MobLootItem& item) final {
+        const auto* canonical=assets_->items.find(item.type,item.type_id);
+        if(!canonical||canonical->id!=item.id||canonical->type!=item.type||
+           canonical->type_id!=item.type_id)
+            throw std::logic_error("Foreign drop item definition");
+        return *canonical;
+    }
+    std::uint32_t make_time() final {return make_time_();}
+    // Upstream create_mob_drop_item adds server_id exactly once.
+    std::uint64_t raw_unique_id() final {return ids_->raw_next();}
+    bool matches(const game::WorldAssets& assets,const game::GroundItemPool& pool,
+                 std::uint8_t server) const noexcept {
+        return assets_.get()==&assets&&pool_.get()==&pool&&server_id_==server;
+    }
+private:
+    // Retain the real ItemIdClock through ItemIds destruction.
+    std::shared_ptr<void> lifetime_;
+    std::shared_ptr<const game::WorldAssets> assets_;
+    std::shared_ptr<game::GroundItemPool> pool_;
+    std::shared_ptr<game::ItemIds> ids_;
+    std::uint8_t server_id_;
+    std::function<std::uint32_t()> make_time_;
+};
+
 struct MobLootRuntimeInputs {
     // Lifetime pins the actual zone, mob, party and its original lock/projections.
     // Catalog limits, party cursor, item pool and UID generator remain shared.
@@ -150,7 +191,7 @@ struct MobLootRuntimeInputs {
     std::shared_ptr<game::MobDropCatalogWorld> catalog_world;
     std::shared_ptr<game::RandomSource> random;
     std::shared_ptr<game::GroundItemPool> pool;
-    std::shared_ptr<game::MobDropDeliveryServices> delivery;
+    std::shared_ptr<MobDropIdentityServices> delivery;
     std::shared_ptr<MobLootPorts> ports;
     game::MobLootUser* credited=nullptr;
     game::MobLootParty* party=nullptr;
@@ -190,6 +231,8 @@ inline void run_mob_loot(game::MobRuntime& mob,game::MobDeathUser* user,
                 throw std::logic_error("Mob loot party member order mismatch");
     }
     const auto& fields=*p.fields;
+    if(!p.delivery->matches(p.tables->assets(),*p.pool,fields.server_id))
+        throw std::logic_error("Foreign drop identity, pool or server");
     game::MobLootContext context;
     context.mob_id=mob.type;context.level=mob.definition->level;
     context.object_id=mob.id;context.money_base=fields.money_base;
