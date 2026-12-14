@@ -146,6 +146,10 @@ LoginReply LoginExchange::accept_login(View payload){
     demand(stage_==Stage::credentials,"Unexpected login response state");
     const auto result=read_login_reply(payload);
     if(result.result!=0){stage_=Stage::rejected;return result;}
+    if(std::all_of(payload.begin()+8,payload.end(),[](auto b){return b==0;})) {
+        stage_=Stage::rejected;
+        throw std::runtime_error("Missing handoff token");
+    }
     uid_=result.uid;
     std::copy_n(payload.begin()+8,16,token_.begin());
     stage_=Stage::authenticated;
@@ -158,8 +162,9 @@ Bytes LoginExchange::select_realm(std::uint8_t realm,std::uint32_t version){
     outbound_->apply(request);return request;
 }
 bool LoginExchange::accept_selection(View p){
-    demand(stage_==Stage::selecting&&p.size()==7&&word(p,0)==0xa202,"Unexpected realm reply");
+    demand(stage_==Stage::selecting,"Unexpected realm reply state");
     stage_=Stage::rejected; // fail closed on refusal or mismatch
+    demand(p.size()==7&&word(p,0)==0xa202,"Unexpected realm reply");
     if(p[2]>=0xfc)return false;
     demand(p[2]==selected_&&p[3]==127&&p[4]==0&&p[5]==0&&p[6]==1,"Refused unexpected/non-local world endpoint");
     stage_=Stage::transferred;return true;
@@ -214,10 +219,15 @@ void Roster::receive(View p){
     Character character;character.id=dword(p,3);
     if(p.size()==7){demand(character.id==0,"Nonempty short character slot");}
     else {
-        demand(character.id!=0,"Missing character ID");
+        demand(character.id>0&&character.id<=0x7fffffffU,"Invalid character ID");
         for(const auto& existing:slots_)demand(existing.id!=character.id,"Duplicate character ID");
+        character.created=dword(p,7);
         character.level=static_cast<std::uint16_t>(word(p,11));
-        character.family=p[13];character.grow=p[14];character.job=p[18];character.sex=p[19];
+        character.family=p[13];character.grow=p[14];character.hair=p[15];character.face=p[16];
+        character.size=p[17];character.job=p[18];character.sex=p[19];
+        // Diagnostic bounds, not a change to original game rules.
+        demand(character.level>=1&&character.level<=60&&character.family<4&&
+               character.grow<=3&&character.job<6,"Character outside EP4.5 diagnostic range");
         character.map=static_cast<std::uint16_t>(word(p,20));
         for(std::size_t i=0;i<character.stats.size();++i)character.stats[i]=static_cast<std::uint16_t>(word(p,22+2*i));
         std::copy_n(p.begin()+40,8,character.equipment_type.begin());
@@ -226,6 +236,7 @@ void Roster::receive(View p){
         character.name.assign(begin,std::find(begin,limit,0)); // 19 bytes, flags at 75/76
         demand(!character.name.empty()&&p[75]<=1&&p[76]<=1,"Invalid character name/flags");
         character.pending_delete=p[75]!=0;character.rename=p[76]!=0;
+        std::copy_n(p.begin()+77,6,character.cloak.begin());
     }
     slots_[index]=std::move(character);seen_[index]=true;
 }

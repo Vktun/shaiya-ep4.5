@@ -76,11 +76,12 @@ private:
     Stage stage_=Stage::initial;
 };
 struct Character {
-    std::uint32_t id=0;
+    std::uint32_t id=0,created=0;
     std::uint16_t level=0,map=0;
-    std::uint8_t family=0,grow=0,job=0,sex=0;
+    std::uint8_t family=0,grow=0,hair=0,face=0,size=0,job=0,sex=0;
     std::array<std::uint16_t,9> stats{};
     std::array<std::uint8_t,8> equipment_type{},equipment_id{};
+    std::array<std::uint8_t,6> cloak{};
     std::string name;
     bool pending_delete=false,rename=false;
 };

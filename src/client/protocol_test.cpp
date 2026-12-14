@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 #include <algorithm>
+#include <utility>
 #include <iostream>
 #include <stdexcept>
 #include <openssl/bn.h>
@@ -91,7 +92,39 @@ int main(){
         for(unsigned i=1;i<5;++i)roster.receive(Bytes{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
         check(roster.complete()&&roster.country()==2);
         reject([&]{roster.receive(Bytes{1,1,0,0,0,0,0});});
-        std::cout<<"Client framing, RSA, AES counter and login parsing passed.\n";
+        for(const auto& denied:std::vector<Bytes>{{2,0xa2,0,10,0,0,1},{2,0xa2,1,127,0,0,1},
+                                                 {2,0xa2,254,0,0,0,0},{2,0xa2}}){
+            LoginExchange session(server);
+            (void)session.credentials("TestUser","Fixture123");
+            session.accept_login(reply);(void)session.select_realm(0);
+            if(denied.size()==7&&denied[2]==254)check(!session.accept_selection(denied));
+            else reject([&]{session.accept_selection(denied);});
+            reject([&]{session.accept_selection(Bytes{2,0xa2,0,127,0,0,1});});
+            reject([&]{session.close_request();});reject([&]{session.take_world();});
+        }
+        LoginExchange missing(server);(void)missing.credentials("TestUser","Fixture123");
+        auto empty_token=reply;std::fill(empty_token.begin()+8,empty_token.end(),0);
+        reject([&]{missing.accept_login(empty_token);});
+        reject([&]{missing.select_realm(0);});
+        Roster populated;populated.receive(Bytes{9,1,1,2});
+        Bytes hero(83);hero[0]=1;hero[1]=1;hero[2]=2;hero[3]=73;hero[7]=99;
+        hero[11]=60;hero[13]=1;hero[14]=2;hero[15]=3;hero[16]=4;hero[17]=5;hero[18]=2;
+        hero[20]=7;hero[22]=14;hero[45]=1;hero[53]=3;hero[56]='T';hero[75]=1;hero[77]=9;
+        for(const auto [offset,value]:std::array<std::pair<std::size_t,std::uint8_t>,7>{{{11,0},{11,61},{13,4},{14,4},{18,6},{6,128},{75,2}}}){
+            auto invalid=hero;invalid[offset]=value;
+            reject([&]{populated.receive(invalid);});
+        }
+        populated.receive(hero);
+        const auto& character=populated.slots()[2];
+        check(character.id==73&&character.created==99&&character.level==60&&character.map==7&&
+              character.family==1&&character.grow==2&&character.hair==3&&character.face==4&&
+              character.size==5&&character.job==2&&character.stats[0]==14&&
+              character.equipment_type[5]==1&&character.equipment_id[5]==3&&
+              character.name=="T"&&character.pending_delete&&character.cloak[0]==9);
+        hero[2]=1;reject([&]{populated.receive(hero);});
+        for(auto slot:{0,1,3,4})populated.receive(Bytes{1,1,static_cast<std::uint8_t>(slot),0,0,0,0});
+        check(populated.complete());
+        std::cout<<"Client framing, RSA, AES, handoff rejection and full roster parsing passed.\n";
         return 0;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }
