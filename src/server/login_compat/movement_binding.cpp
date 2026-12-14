@@ -1,5 +1,6 @@
 #include "movement_binding.hpp"
 #include "synchronous_route.hpp"
+#include "eternity/game/vertical_world_inventory_pickup.hpp"
 #include <stdexcept>
 #include <set>
 #include <utility>
@@ -66,12 +67,29 @@ MoveGameplay::Other bind_inventory_dispatch(Root::Strand strand,
             bool pickup_checks() override {check();auto value=inner.pickup_checks();check();return value;}
         } actions(*p.actions,validate);
         if(pickup) {
+            // Use the upstream complete retained pickup owner, not the lower
+            // level quest-only wrapper: it pins the selected ground allocation,
+            // fences admission teardown and applies 0701/0707/0603 through
+            // the actual session save binding and its recursive cache mutex.
+            auto save=world->runtime().save_binding(session);
+            if(!save||!save->owns_session(session))
+                throw std::logic_error("Pickup has no matching session save binding");
             auto quests=session.quests_lease();
             if(!quests||!quests->quests().owns_actor(actor))
                 throw std::logic_error("Pickup requires installed live quest owner");
-            game::VerticalQuestPickupWorld quest_pickup(actor,quests->quests(),*p.pickup);
-            (void)game::vertical_inventory_guarded_pickup_request(actor,packet,
-                *zone->items,p.assets->item_quests,quest_pickup,*p.pool,actions);
+            using Pickup=game::VerticalWorldInventoryPickup<>;
+            std::shared_ptr<const game::ItemQuestLinks> links(p.assets,&p.assets->item_quests);
+            // The local actions wrapper retains the stronger dispatcher checks;
+            // its alias is synchronous, and the pickup owner never escapes.
+            auto guarded=std::shared_ptr<game::VerticalInventoryActions>(p.lifetime,&actions);
+            auto live=Pickup::create(strand,world->registry(),pin,*zone,
+                std::move(save),p.pickup,std::move(guarded),std::move(links),p.pool,
+                [](MoveSession&,const eternity::net::Packet&) {
+                    throw std::logic_error("Pickup owner received foreign opcode");
+                });
+            try {live->dispatch(session,packet);}
+            catch(...) {live->stop();throw;}
+            live->stop();
         } else {
             (void)game::vertical_inventory_guarded_drop_request(actor,packet,*p.drop,*p.pool,actions);
         }
