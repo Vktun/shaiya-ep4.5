@@ -1,0 +1,14 @@
+# EP45 — 世界运行时集成检查
+
+本轮先修复已有代码，不新增尚未验证的战斗模块。
+
+- 上游 PartyMembershipUser::send_socket 默认 -1，VerticalWorldSession 关闭时恢复 -1，但原版移动 runtime composition 在 configure_admission 后要求该值非 -1。此前 MovementBinding 未提供该投影。现在先执行实际配置回调，再验证 WorldChannel 的 connection_identity、弱 generation、active 与 send port，只有实际连接仍活跃才设置 0 为兼容的在线标志。0 不是实际 socket descriptor，不传给系统 socket API。真实 socket 关闭与排队写入依旧由 WorldChannel 和已有断线围栏管理；active 是快照，不保证后续发送成功。此处只适用于 reference 投影中的 -1 判定，不等价于真实连接握手成功。
+- zone_entry_binding.hpp 直接包含 UserViewLiveAppearance 定义，不依赖偶然的传递 include。
+- 角色加载检查同时拒绝非有限 XYZ，之前只调用地图 X/Z 边界校验。
+- ep45-world-link-check 使用 Linux GNU-compatible linker 的 whole-archive，将 ep45-live-world 的所有成员加入最终 executable。此前静态库创建成功、或个别 fixture 链接成功，不足以证明其余成员符号完整。该目标只验证最终链接，不启动游戏或 SQL。
+
+## 验证状态
+
+保存/重登比较工具独立 CI 已通过（49208775917）。授权 reference-link 仍需由有权使用参考工程的操作者确认后执行；未执行全库编译，不能把静态 API 检查说成链接成功。真实游戏服务器尚未组装启动，未执行客户端入图、移动、退出重登或战斗。不要在集成门槛解除前将 WORLD-016 标为完成。
+
+下一阶段普通攻击使用已存在的 MobCombatSchedulerZoneServices、VerticalCombatSchedulerWorld、VerticalCombatTargetSchedulerWorld 及 VerticalCombatViewNormalWorld。注意上游的 equipment-aware 调度在解除怪物变形后再读取武器，不能以提前读取的武器快照替代原版顺序；需验证真实目标、伤害、死亡、仇恨及装备磨损提供者，不添加空成功实现。

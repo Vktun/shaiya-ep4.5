@@ -53,3 +53,9 @@ target_link_libraries(ep45-mob-runtime-test PRIVATE ep45-live-world)
 
 add_executable(ep45-zone-entry-view-test zone_entry_view_test.cpp)
 target_link_libraries(ep45-zone-entry-view-test PRIVATE ep45-live-world)
+
+# Pull in EVERY object of the adapter archive, not just members referenced by
+# individual fixtures. Linux/GNU-compatible linker; no SQL or game resources.
+add_executable(ep45-world-link-check world_link_check.cpp)
+target_link_libraries(ep45-world-link-check PRIVATE
+    "-Wl,--whole-archive" ep45-live-world "-Wl,--no-whole-archive")

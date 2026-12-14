@@ -3,6 +3,7 @@
 #include "eternity/storage/sql_server.hpp"
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <optional>
@@ -95,7 +96,8 @@ void run(const Options& options) {
             throw std::runtime_error("Persisted character outside EP4.5 level range");
         // Report, do not repair, the position. Original map normalization still
         // belongs to the real entry owner.
-        const bool position_in_bounds = map->definition.geometry().safe_position(core.x, core.z);
+        const bool position_in_bounds = std::isfinite(core.x) && std::isfinite(core.y) &&
+            std::isfinite(core.z) && map->definition.geometry().safe_position(core.x, core.z);
         const auto item_count = selected->replica->inventory().inventory().size();
         const auto bank_count = selected->replica->inventory().bank().size();
         const auto skill_count = snapshot.skills.size();

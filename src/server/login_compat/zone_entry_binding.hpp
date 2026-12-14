@@ -2,6 +2,7 @@
 #include "actor_scene_binding.hpp"
 #include "eternity/game/mob_primary_zones.hpp"
 #include "eternity/game/zone_entry.hpp"
+#include "eternity/game/user_view_actor_publication.hpp"
 #include <array>
 #include <functional>
 #include <memory>

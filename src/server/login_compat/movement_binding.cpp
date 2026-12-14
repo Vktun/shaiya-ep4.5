@@ -75,7 +75,22 @@ void MovementBinding::bind(Root::Strand strand, const std::shared_ptr<SessionOwn
         retained->log_bytes,*retained->speeds,game::world_frame_tick_ms,retained->stack_bytes);
     auto composition = world->composition<MoveGameplay>(strand,retained->other);
     Ports decorated{};
-    decorated.configure_admission = state->configure_original;
+    decorated.configure_admission = [configure=state->configure_original](
+        MoveSession& session, game::WorldAdmissionUser& user, const game::PlayerSnapshot& snapshot) {
+        configure(session, user, snapshot);
+        if (session.closing()) return;
+        // The original projection uses -1 for a disconnected recipient.
+        // WorldChannel owns the actual native socket, and its connection
+        // identity is explicitly NOT a native descriptor. Only publish an
+        // open sentinel after verifying the real connection is active.
+        const auto& channel = session.channel();
+        if (!channel.connection_identity || !channel.send)
+            throw std::logic_error("Missing actual movement connection");
+        const auto identity = channel.connection_identity();
+        if (!identity || identity->generation.expired() || !identity->active || !identity->active())
+            throw std::logic_error("Movement connection already closed");
+        session.party_user().send_socket = 0;
+    };
     std::weak_ptr<State> weak = state;
     decorated.disconnect = [weak](MoveSession& session, std::optional<std::uint32_t> reason,
                                    std::function<void()> done) {
