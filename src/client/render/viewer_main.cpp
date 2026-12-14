@@ -91,7 +91,7 @@ int main(int argc,char** argv){
         Viewer viewer{mesh};
         const auto instance=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};wc.lpfnWndProc=window_proc;wc.hInstance=instance;wc.lpszClassName=L"Ep45MeshViewer";
-        wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+        wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
         if(!RegisterClassW(&wc))throw std::runtime_error("Register viewer window failed");
         HWND window=CreateWindowExW(0,wc.lpszClassName,L"EP4.5 model diagnostic - drag / wheel / R / Esc",
             WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,800,600,nullptr,nullptr,instance,&viewer);
@@ -101,9 +101,12 @@ int main(int argc,char** argv){
         if(smoke){
             viewer.draw();
             viewer.camera.rotate(0.4,0.2);viewer.camera.zoom(1);
+            const auto old_width=viewer.width,old_height=viewer.height;
             // Exercise actual WM_SIZE/ResizeBuffers via window resize.
             if(!SetWindowPos(window,nullptr,0,0,640,480,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE))
                 throw std::runtime_error("Smoke resize failed");
+            if(!viewer.width||!viewer.height||(viewer.width==old_width&&viewer.height==old_height))
+                throw std::runtime_error("Smoke resize did not change client size");
             viewer.draw();
             if(viewer.frames!=2)throw std::runtime_error("Viewer did not present two frames");
             MSG pending{};

@@ -68,8 +68,8 @@ void MeshDraw::draw(ID3D11DeviceContext* context,ID3D11RenderTargetView* rtv,ID3
     ID3D11RenderTargetView* targets[]={rtv};
     context->OMSetRenderTargets(1,targets,dsv);
     const float clear[4]={0,0,0,1};
-    context->ClearRenderTargetView(rtv.Get(),clear);
-    context->ClearDepthStencilView(dsv.Get(),D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,1,0);
+    context->ClearRenderTargetView(rtv,clear);
+    context->ClearDepthStencilView(dsv,D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,1,0);
     D3D11_VIEWPORT viewport{0,0,float(width),float(height),0,1};
     context->RSSetViewports(1,&viewport);context->RSSetState(raster_.Get());
     UINT stride=sizeof(ProjectedVertex),offset=0;ID3D11Buffer* buffers[]={vb_.Get()};
