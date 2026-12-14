@@ -108,3 +108,5 @@ P0 在线证据：复用原版客户端指纹及 persistence v2，新增受控�
 P0 真实世界生命周期：新增 start_live_endpoint 与 LiveWorldShutdown，实际 Root.start、transport stop 收据、上游 DB/instance drain、释放 root 后 owner.shutdown；独立状态顺序回归，授权链接仍待确认。在线证据 CI 49239222138 已通过，不代表完整启动。未接入实际 roster probe，真实 providers/SQL/Game.exe 待补齐。
 
 P0 战斗：新增真实会话/zone lease 装备感知攻击入口，调用固定上游 vertical_combat_scheduler_zone；原 Root 相位使用旧 mob_combat_scheduler_zone，二者不可并行执行，待授权后确认唯一相位集成。复用上游原有战斗回归加入授权构建；未执行。上轮生命周期 CI 49240133576/49240133447 已通过；真实战斗仍未启动。
+
+P0 战斗相位：在唯一 Root driver 回调用公开 phase API 接入 retained equipment-aware attack，不绑定 legacy 相位；保留实际 zone promotion dirty 收据及其余阶段原有调度。独立 frame order fixture 待 CI，授权链接及实际游戏仍未验证。前轮独立 CI 49241000123 已通过。

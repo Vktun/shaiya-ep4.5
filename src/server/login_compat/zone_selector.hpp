@@ -1,6 +1,7 @@
 #pragma once
 #include "live_world_binding.hpp"
 #include "selection_scope.hpp"
+#include "world_frame_order.hpp"
 #include <exception>
 #include <functional>
 #include <variant>
@@ -21,6 +22,7 @@ public:
     void pass(const std::function<void()>& action);
     // Called by the actual zone factory only after Root is bound. No secondary list.
     void enqueue_wait(eternity::game::RuntimeZone& zone);
+    bool observe_promotions(Root& root);
     eternity::game::RuntimeZone* select(eternity::game::VerticalWorldSession& session) noexcept;
 private:
     using Lease = std::variant<eternity::game::MobPrimaryZoneLease,
@@ -30,6 +32,7 @@ private:
     std::weak_ptr<Root> root_;
     Failure failure_;
     runtime::SelectionScope<Lease> scope_;
+    runtime::ZonePromotionReceipts promotions_;
     bool bound_ = false;
 };
 }

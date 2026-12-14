@@ -1,5 +1,5 @@
 #pragma once
-#include "live_world_binding.hpp"
+#include "combat_zone_binding.hpp"
 #include "eternity/game/world_send_composition.hpp"
 #include <memory>
 
@@ -11,7 +11,7 @@ using SendComposition = game::WorldSendComposition<Root,game::VerticalWorldSessi
 // phases, synthetic packet success, or second scheduler are installed.
 struct WorldScheduleInputs {
     std::shared_ptr<game::PrimaryFramePrefixServices> frame;
-    std::shared_ptr<game::PrimaryUserAttackServices> user_attack;
+    ResolveCombatWorld user_attack; // Equipment-aware route only.
     std::shared_ptr<game::PrimaryMobPhaseServices> mobs;
     std::shared_ptr<game::PrimaryNpcIdleServices> npcs;
     std::shared_ptr<game::PrimaryQuestPhaseServices> quests;

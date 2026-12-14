@@ -1,9 +1,47 @@
 #include "world_schedule.hpp"
+#include "zone_selector.hpp"
+#include "world_frame_order.hpp"
 #include <stdexcept>
 #include <utility>
 
 namespace ep45::world {
 namespace {
+using runtime::FramePhase;
+using runtime::FrameStep;
+FrameStep status(bool complete,bool ran=true){
+    return !complete?FrameStep::interrupted:ran?FrameStep::ran:FrameStep::skipped;
+}
+template<class R> FrameStep timed(R value){
+    return status(value!=R::interrupted,value==R::completed);
+}
+FrameStep run_phase(Root& root,const Root::Strand& strand,
+    const std::shared_ptr<SessionOwner>& owner,const ResolveCombatWorld& attack,
+    std::uint32_t now,const std::function<std::uint32_t()>& tick,FramePhase phase,bool dirty){
+    if(!root.world_send_running())return FrameStep::interrupted;
+    switch(phase){
+        case FramePhase::packets:return status(root.update_active_packet_phase());
+        case FramePhase::player_attack:
+            return status(root.visit_active_zones([&](game::RuntimeZone& zone){
+                if(root.world_send_running())poll_equipment_attack_zone(strand,owner,zone,now,attack);
+            })&&root.world_send_running());
+        case FramePhase::effects:{
+            const auto r=root.update_active_effect_phases(now);return status(r.completed,r.ran);}
+        case FramePhase::mob_npc_attack:{
+            const auto r=root.update_active_mob_npc_attack(now);return status(r.completed,r.ran);}
+        case FramePhase::mob_idle:return timed(root.update_active_mob_phase(now));
+        case FramePhase::npc_idle:return timed(root.update_active_npc_idle_phase(now));
+        case FramePhase::items:return timed(root.update_active_item_phase(now));
+        case FramePhase::quests:return timed(root.update_active_quest_phase(now));
+        case FramePhase::weather:return timed(root.update_active_weather_phase(now));
+        case FramePhase::rank:return timed(root.update_rank_phase(now));
+        case FramePhase::market:return status(root.update_market_phase(now)!=game::WorldMarketResult::interrupted);
+        case FramePhase::kill_count:return status(root.update_kill_count()!=game::WorldKillCountResult::interrupted);
+        case FramePhase::obelisk:return status(root.update_obelisk_reset(tick)!=game::WorldObeliskResetResult::interrupted);
+        case FramePhase::send:return status(root.update_send_phase(dirty));
+        case FramePhase::instance_cleanup:return status(root.update_instance_cleanup(now)!=game::InstanceCleanupResult::interrupted);
+    }
+    throw std::logic_error("Unknown live frame phase");
+}
 void validate(const WorldScheduleInputs& s) {
     if (!s.frame || !s.user_attack || !s.mobs || !s.npcs || !s.quests ||
         !s.weather || !s.rank || !s.market || !s.kill_count || !s.kill_timer ||
@@ -19,17 +57,26 @@ std::shared_ptr<Root> compose_scheduled_root(
     Root::Strand strand, const std::shared_ptr<SessionOwner>& owner,
     RootInputs inputs, WorldScheduleInputs s) {
     if (!strand.running_in_this_thread() || !owner || !inputs.failure ||
-        !inputs.overruns || inputs.update)
+        !inputs.overruns || !inputs.selector || inputs.update)
         throw std::invalid_argument("Scheduled root requires its real strand and failure owner");
     validate(s);
     // The frame driver samples this same steady-clock epoch internally.
     const std::function<std::uint32_t()> tick = game::world_frame_tick_ms;
     const auto failure = inputs.failure;
-    inputs.update = [tick](Root& root, std::uint32_t now) {
-        const auto result = root.update_active_frame(now, tick);
-        if (!result.completed && root.world_send_running())
+    const auto selector=inputs.selector;
+    std::weak_ptr<SessionOwner> weak=owner;
+    inputs.update = [tick,strand,selector,weak,attack=std::move(s.user_attack),
+                     order=runtime::WorldFrameOrder{}](Root& root,std::uint32_t now) mutable {
+        auto retained=weak.lock();
+        if(!retained||&root.sessions()!=&retained->registry())
+            throw std::logic_error("Frame lost actual session owner");
+        const bool promoted=selector->observe_promotions(root);
+        const bool completed=order.update(now,promoted,[&](FramePhase phase,bool dirty){
+            return run_phase(root,strand,retained,attack,now,tick,phase,dirty);
+        });
+        if(!completed&&root.world_send_running())
             throw std::runtime_error("Live world frame interrupted before shutdown");
-        return result.completed && root.world_send_running();
+        return completed&&root.world_send_running();
     };
     auto root = compose_root(strand, owner, std::move(inputs));
 
@@ -37,7 +84,7 @@ std::shared_ptr<Root> compose_scheduled_root(
     // upstream selects exactly one active-list path per frame.
     root->bind_active_packet_phase(s.frame);
     root->bind_primary_frame_prefix(std::move(s.frame));
-    root->bind_primary_user_attack_phase(std::move(s.user_attack));
+    // Do not bind the legacy phase: old combined frame API cannot run it.
     root->bind_primary_mob_phase(std::move(s.mobs));
     root->bind_primary_npc_idle_phase(std::move(s.npcs));
     root->bind_primary_quest_phase(std::move(s.quests));

@@ -40,7 +40,15 @@ void ZoneSelector::enqueue_wait(game::RuntimeZone& zone) {
         throw std::invalid_argument("Foreign map or primary zone cannot enter instance queue");
     // The reference ZoneRegistry has already published this actual instance.
     // Use its one root-owned waiting list, with original FIFO promotion.
+    promotions_.require_enqueue_capacity();
     root->thread_zones().enqueue_wait(zone);
+    promotions_.accepted_enqueue();
+}
+bool ZoneSelector::observe_promotions(Root& root) {
+    auto held=root_.lock();
+    if(!strand_.running_in_this_thread()||!bound_||held.get()!=&root||!root.world_send_running())
+        throw std::logic_error("Promotion observation outside bound frame");
+    return promotions_.at_frame_start(root.thread_zones().pending_count());
 }
 game::RuntimeZone* ZoneSelector::select(game::VerticalWorldSession& session) noexcept {
     try {
