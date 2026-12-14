@@ -30,6 +30,7 @@ bash scripts/build-ep45.sh
 - [Actor 场景与原版广播](docs/ep45-actor-scene.md)
 - [原版入图与实体快照绑定](docs/ep45-zone-entry.md)
 - [主地图与副本选择](docs/ep45-zone-selector.md)
+- [原版世界帧及数据库调度](docs/ep45-world-schedule.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
