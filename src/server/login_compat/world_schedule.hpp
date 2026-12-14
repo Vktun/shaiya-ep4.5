@@ -1,5 +1,6 @@
 #pragma once
 #include "combat_zone_binding.hpp"
+#include "mob_phase_binding.hpp"
 #include "eternity/game/world_send_composition.hpp"
 #include <memory>
 
@@ -12,7 +13,7 @@ using SendComposition = game::WorldSendComposition<Root,game::VerticalWorldSessi
 struct WorldScheduleInputs {
     std::shared_ptr<game::PrimaryFramePrefixServices> frame;
     ResolveCombatWorld user_attack; // Equipment-aware route only.
-    std::shared_ptr<game::PrimaryMobPhaseServices> mobs;
+    std::shared_ptr<NativeMobPhase> mobs;
     std::shared_ptr<game::PrimaryNpcIdleServices> npcs;
     std::shared_ptr<game::PrimaryQuestPhaseServices> quests;
     std::shared_ptr<game::PrimaryWeatherServices> weather;

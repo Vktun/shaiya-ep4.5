@@ -60,6 +60,9 @@ std::shared_ptr<Root> compose_scheduled_root(
         !inputs.overruns || !inputs.selector || inputs.update)
         throw std::invalid_argument("Scheduled root requires its real strand and failure owner");
     validate(s);
+    if(!inputs.mob_pool||!s.mobs->uses_pool(*inputs.mob_pool))
+        throw std::invalid_argument("Mob frame and root must share actual pool");
+    s.frame=bind_native_mob_frame(std::move(s.frame),s.mobs);
     // The frame driver samples this same steady-clock epoch internally.
     const std::function<std::uint32_t()> tick = game::world_frame_tick_ms;
     const auto failure = inputs.failure;
