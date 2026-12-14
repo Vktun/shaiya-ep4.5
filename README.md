@@ -24,6 +24,7 @@ bash scripts/verify-ep45.sh independent
 - [测试账号身份绑定](docs/ep45-account-bootstrap.md)
 - [登录兼容与 SQL 身份校验](docs/ep45-login-compat.md)
 - [隔离角色选择入口](docs/ep45-roster.md)
+- [真实 SQL 角色创建验收](docs/ep45-creation-check.md)
 - [统一隔离启动入口](docs/ep45-local-launch.md)
 - [地图环境预初始化](docs/ep45-world-bootstrap.md)
 - [完整角色加载检查](docs/ep45-character-load.md)
