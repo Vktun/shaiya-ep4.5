@@ -104,3 +104,5 @@ CLIENT-012：明文 SAH/SAF 只读虚拟资源索引、64位偏移、原始字�
 P0 原版客户端验收：按最新上游复用门禁暂停非必要渲染扩展；增加原版 PE32、三项 SHA256 独立基线对照与可选现有 SAF/SAH reader 检查。VAni/WTR 上轮 Linux 49238035415 通过。真实授权客户端与完整在线闭环未取得，本轮 CI 待执行。
 
 P0 在线证据：复用原版客户端指纹及 persistence v2，新增受控同地图移动/正经验击杀/退出重登的预期计划与独立证据一致性校验；不认证来源/时序/攻击因果。上轮原版客户端检查 49238560905、Parsec probe 49238718671 已通过。当前完整 WorldRoot 仍未接入启动，真实授权 SQL/客户端未提供；本轮 CI 待执行。
+
+P0 真实世界生命周期：新增 start_live_endpoint 与 LiveWorldShutdown，实际 Root.start、transport stop 收据、上游 DB/instance drain、释放 root 后 owner.shutdown；独立状态顺序回归，授权链接仍待确认。在线证据 CI 49239222138 已通过，不代表完整启动。未接入实际 roster probe，真实 providers/SQL/Game.exe 待补齐。

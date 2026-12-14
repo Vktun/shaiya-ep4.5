@@ -20,3 +20,5 @@
 在确认参考使用许可后，手动运行 EP4.5 authorized reference link 工作流。它额外构建 ep45-live-world 静态库，验证当前固定版本的接口能否编译；不会运行真实 SQL 或公开世界。现有独立 Runtime CI 已通过，但不覆盖此库。
 
 真实 actor/zone 服务仍未完整绑定；本次不宣称 WorldRoot 已实际启动或角色已进入地图。真实 SQL、资源及客户端验收仍是发布阻塞项。
+
+新增 [真实生命周期绑定](ep45-live-world-lifecycle.md)，复用 Root.start/真实 transport stop/DB drain/owner shutdown；仍需要实际完整运行时 provider 与执行器所有者。
