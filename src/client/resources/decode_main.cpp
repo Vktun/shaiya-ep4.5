@@ -1,6 +1,7 @@
 #include "archive.hpp"
 #include "texture.hpp"
 #include "sdata.hpp"
+#include "mesh.hpp"
 #include <iostream>
 #include <stdexcept>
 #ifdef _WIN32
@@ -9,7 +10,7 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info PATH\n";return 2;}
+    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj PATH\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);auto data=a.read(argv[4]);std::string_view command=argv[3];
         if(command=="monster-info"){
@@ -19,6 +20,14 @@ int main(int argc,char** argv){
                 const auto& m=monsters[i];std::cout<<"row="<<i<<" model="<<m.model<<" level="<<m.level<<" hp="<<m.hp
                     <<" ai="<<unsigned(m.ai)<<" size="<<unsigned(m.size)<<" element="<<unsigned(m.element)<<'\n';
             }
+        }else if(command=="3do-info"||command=="3dc-info"||command=="cape-info"||
+                 command=="3do-obj"||command=="3dc-obj"||command=="cape-obj"){
+            const auto layout=command.starts_with("3do")?MeshLayout::object_3do:
+                command.starts_with("3dc")?MeshLayout::skeletal_3dc:MeshLayout::cape_3dc;
+            const auto mesh=decode_mesh(data,layout);
+            if(command.ends_with("-obj"))write_obj(std::cout,mesh);
+            else std::cout<<"Mesh vertices="<<mesh.vertices.size()<<" triangles="<<mesh.indices.size()/3
+                <<" bones="<<mesh.bones.size()<<" texture_name_bytes="<<mesh.texture_name.size()<<'\n';
         }else if(command=="dds-info"||command=="dds-rgba"){
             const auto t=decode_dds(data);
             if(command=="dds-info")std::cout<<"DDS "<<format_name(t.format)<<" width="<<t.width<<" height="<<t.height<<" mips="<<t.mips<<'\n';

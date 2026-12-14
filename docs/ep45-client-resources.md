@@ -19,3 +19,18 @@ ep45-client-assets.exe original/client/data.sah original/client/data.saf sha256 
 `ep45-client-decode SAH SAF dds-info PATH` 输出尺寸/格式/mip 数；`dds-rgba` 输出顶层 mip 的 RGBA8 原始像素（使用二进制重定向，只写新文件）。支持普通二维 DXT1/DXT3/DXT5 和紧密排列的32位 BGRA/RGBA，验证完整 mip 链及尺寸，限制4096×4096；不支持 DX10、立方体、体积、其他格式或填充行。不会上传 GPU 或渲染。合成测试验证颜色、透明度、边缘块、mip 及截断。
 
 `monster-info` 读取明文 Monster.SData 的记录计数、原始名称、模型编号、等级、AI、HP、体型、属性（名称保留原始字节，不在终端打印），按 Parsec 固定 MIT 版本 MonsterRecord 的字段宽度实现；未验证原版 EP4.5 地区变体，不把行索引当作 MobID。识别 SEED 签名但不解密，需授权工具提供明文；不支持其他 SData 表。所有测试使用合成字节，不改变服务端数值。真实资源尚未提供。
+
+## 3DO / 旧版 3DC 网格
+
+按 Parsec 固定 MIT 提交的 _3do、_3dc、Static3dc、MeshFace 及顶点描述独立实现。3DO：名称 + 顶点计数 + 32字节顶点（坐标/法线/UV）+ 三角面计数 + 3个16位索引。旧版3DC：版本0 + 骨骼矩阵（每项16 float）+ 40字节顶点（额外权重与4个骨骼字段）+ 三角面；披风版无矩阵表，必须显式选择。拒绝版本444、非有限浮点、超限计数、越界索引和剩余数据。原版资源未提供，尚不能保证所有 EP4.5 地区变体兼容。骨骼字段保留原始字节，未验证调色板、矩阵语义或蒙皮计算。
+
+```powershell
+ep45-client-decode.exe data.sah data.saf 3do-info Item/3DO/example.3DO
+ep45-client-decode.exe data.sah data.saf 3dc-info Character/Human/example.3DC
+ep45-client-decode.exe data.sah data.saf cape-info Character/Cape/example.3DC
+# 诊断 OBJ：只写新文件，保持原坐标、法线、UV 与三角面方向
+# 推荐 cmd.exe 或 PowerShell 7.4+ 重定向
+ep45-client-decode.exe data.sah data.saf 3dc-obj Character/Human/example.3DC > preview.obj
+``
+
+路径均为示例。OBJ 仅供几何检查，不输出骨骼动画、材质或伪造纹理引用。合成 fixture 覆盖三个布局、三角面索引、错误版本/权重、截断及原始几何导出。不修改原版资源，未进行 GPU 绘制。
