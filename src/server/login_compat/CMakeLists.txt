@@ -122,3 +122,10 @@ target_link_libraries(ep45-reference-mob_drops_catalog-test PRIVATE eternity_gam
 
 add_executable(ep45-reference-mob_drops_sequence-test "${REFERENCE}/tests/mob_drops_sequence_unit.cpp")
 target_link_libraries(ep45-reference-mob_drops_sequence-test PRIVATE eternity_game)
+
+# Original inventory, pickup and DB bag boundary regressions.
+foreach(inventory_case IN ITEMS inventory item_pick vertical_inventory)
+    add_executable(ep45-reference-${inventory_case}-test "${REFERENCE}/tests/${inventory_case}_unit.cpp")
+    target_include_directories(ep45-reference-${inventory_case}-test PRIVATE "${REFERENCE}/tests")
+    target_link_libraries(ep45-reference-${inventory_case}-test PRIVATE eternity_game)
+endforeach()
