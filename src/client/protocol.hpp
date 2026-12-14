@@ -38,6 +38,8 @@ struct WorldExchange;
 class Roster;
 class EntryPreparation;
 class ZoneObservation;
+class WorldXor;
+enum class ZoneReceiveMode { aes, xor_world };
 struct CreateCharacter;
 class LoginExchange {
 public:
@@ -74,7 +76,7 @@ struct WorldExchange {
     std::uint8_t accept_create(View payload);
     Bytes select_character(const Roster& roster,std::uint8_t slot,std::uint32_t expected_id);
     void finish_preparation(const EntryPreparation& preparation);
-    Bytes request_zone();
+    Bytes request_zone(ZoneReceiveMode mode=ZoneReceiveMode::aes);
     void finish_zone_observation(const ZoneObservation& observation);
     Bytes close_request();
 private:
@@ -82,7 +84,8 @@ private:
     WorldExchange(const Block& key,const Block& iv,std::uint32_t uid,const Block& token);
     CounterStream outbound_,inbound_;
     std::uint32_t uid_;
-    Block token_;
+    Block token_,zone_seed_{};
+    std::unique_ptr<WorldXor> zone_cipher_;
     enum class Stage { initial, claiming, roster, country_requested, creating, preparing, prepared, observing_zone, zone_observed, closed };
     Stage stage_=Stage::initial;
     std::uint8_t requested_country_=2;

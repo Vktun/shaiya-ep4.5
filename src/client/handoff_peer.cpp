@@ -1,6 +1,6 @@
 // Test-only synthetic login/world peer. The Python harness owns both sockets.
 // RSA private operations independently derive the expected client secrets.
-#include "protocol.hpp"
+#include "entry.hpp"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -36,8 +36,9 @@ int main(int argc,char** argv){
     const bool reject_create=argc==2&&std::string_view(argv[1])=="reject";
     const bool creation=create||reject_create;
     const bool select_mismatch=argc==2&&std::string_view(argv[1])=="select-mismatch";
-    const bool zone_bad=argc==2&&std::string_view(argv[1])=="zone-missing-self";
-    const bool zone=(argc==2&&std::string_view(argv[1])=="zone")||zone_bad;
+    const bool zone_xor=argc==2&&(std::string_view(argv[1])=="zone-xor"||std::string_view(argv[1])=="zone-xor-missing-self");
+    const bool zone_bad=argc==2&&(std::string_view(argv[1])=="zone-missing-self"||std::string_view(argv[1])=="zone-xor-missing-self");
+    const bool zone=(argc==2&&std::string_view(argv[1])=="zone")||zone_bad||zone_xor;
     const bool select=(argc==2&&std::string_view(argv[1])=="select")||select_mismatch||zone;
     const bool verify_mismatch=argc==2&&std::string_view(argv[1])=="verify-mismatch";
     try{
@@ -80,7 +81,9 @@ int main(int argc,char** argv){
         check(EVP_Digest(iv.data(),iv.size(),digest.data(),&len,EVP_sha256(),nullptr)==1&&len==32);
         Block game_iv{};std::copy_n(digest.begin(),16,game_iv.begin());
         CounterStream game_read(key,game_iv),game_write(key,game_iv);
-        Bytes world(20,0);world[0]=1;world[1]=0xa3;world[3]=2;send(game_write,world);
+        Block zone_seed{};for(unsigned i=0;i<16;++i)zone_seed[i]=static_cast<std::uint8_t>(i+11);
+        Bytes world(20,0);world[0]=1;world[1]=0xa3;world[3]=2;
+        std::copy(zone_seed.begin(),zone_seed.end(),world.begin()+4);send(game_write,world);
         send(game_write,{9,1,static_cast<std::uint8_t>(creation?2:verify_mismatch?0:1),2});
         if(creation){
             for(unsigned i=0;i<5;++i)send(game_write,{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
@@ -117,9 +120,11 @@ int main(int argc,char** argv){
             check(receive(game_read)==Bytes({1,2}));
             Bytes view(29);view[0]=1;view[1]=2;view[2]=static_cast<std::uint8_t>(zone_bad?74:73);
             view[6]=1;view[9]=0;view[10]=0;view[11]=0x80;view[12]=0x3f; // x=1
-            send(game_write,view);
-            send(game_write,{0x1c,5,73,0,0,0,3,4});
-            send(game_write,{0x51,4,0,1,2});
+            WorldXor xor_cipher(zone_seed);
+            auto scene_send=[&](Bytes p){if(zone_xor){xor_cipher.apply(p);emit(p);}else send(game_write,std::move(p));};
+            scene_send(view);
+            scene_send({0x1c,5,73,0,0,0,3,4});
+            scene_send({0x51,4,0,1,2});
             if(zone_bad)return 0;
         }
         check(receive(game_read)==Bytes({2,0}));

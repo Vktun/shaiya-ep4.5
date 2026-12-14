@@ -75,3 +75,5 @@ ep45-client-login.exe --zone-test 30800 30810 0 2 42 73
 ## 客户端资源
 
 [只读 SAF/SAH 索引与资源读取](ep45-client-resources.md) 已建立，暂不支持加密变体及图形渲染。
+
+新增 --zone-xor-test LOGIN_PORT WORLD_PORT REALM SLOT UID CHAR_ID，与 --zone-test 的区别仅在发送0201之后采用 A301 seed 派生的 XOR 接收流。仍使用连续 AES 发送，包括关闭请求；不自动猜测切换边界。仅用于明确采用此边界的授权隔离端点；当前正式服务端边界未确认，合成 peer 不等于真实服务器联调。新增 XOR TCP 正常与缺失本角色拒绝场景。保留原 AES 模式。

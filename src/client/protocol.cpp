@@ -197,12 +197,13 @@ Bytes WorldExchange::take_claim(){
 }
 void WorldExchange::decrypt(std::span<std::uint8_t> p){
     demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested||stage_==Stage::preparing||stage_==Stage::observing_zone,"World receive outside session");
-    inbound_.apply(p);
+    if(stage_==Stage::observing_zone&&zone_cipher_)zone_cipher_->apply(p);
+    else inbound_.apply(p);
 }
 void WorldExchange::accept_greeting(View p){
     demand(stage_==Stage::claiming&&p.size()==20&&word(p,0)==0xa301&&p[2]==0&&p[3]==2,
            "World greeting rejected or unsupported cipher mode");
-    // XOR seed is not used until actual world entry, which is not implemented.
+    std::copy_n(p.begin()+4,16,zone_seed_.begin());
     stage_=Stage::roster;
 }
 Bytes WorldExchange::choose_country(const Roster& roster,std::uint8_t country){
@@ -236,8 +237,11 @@ void WorldExchange::finish_preparation(const EntryPreparation& preparation){
            preparation.character_id()==selected_character_,"Character preparation incomplete or foreign");
     stage_=Stage::prepared;
 }
-Bytes WorldExchange::request_zone(){
+Bytes WorldExchange::request_zone(ZoneReceiveMode mode){
     demand(stage_==Stage::prepared,"Zone request requires completed character preparation");
+    demand(mode==ZoneReceiveMode::aes||mode==ZoneReceiveMode::xor_world,"Invalid explicit zone receive mode");
+    // The test endpoint must already agree on the boundary. Never trial-decrypt.
+    if(mode==ZoneReceiveMode::xor_world)zone_cipher_=std::make_unique<WorldXor>(zone_seed_);
     Bytes packet{1,2};
     outbound_.apply(packet);stage_=Stage::observing_zone;return packet;
 }

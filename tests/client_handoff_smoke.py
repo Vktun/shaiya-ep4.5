@@ -49,12 +49,13 @@ def forward_out(conn, peer):
 mode = sys.argv[3] if len(sys.argv) > 3 else 'roster'
 creation = mode in ('create', 'reject')
 verification = mode in ('verify', 'verify-mismatch')
-zone = mode in ('zone', 'zone-missing-self')
+zone_xor = mode in ('zone-xor', 'zone-xor-missing-self')
+zone = mode in ('zone', 'zone-missing-self') or zone_xor
 selection = mode in ('select', 'select-mismatch') or zone
 with listener() as login, listener() as world:
     peer = subprocess.Popen([fixture, mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
-    args = [client, "--create-test" if creation else "--verify-created" if verification else "--zone-test" if zone else "--select-test" if selection else "--roster", str(login.getsockname()[1]),
+    args = [client, "--create-test" if creation else "--verify-created" if verification else ("--zone-xor-test" if zone_xor else "--zone-test") if zone else "--select-test" if selection else "--roster", str(login.getsockname()[1]),
             str(world.getsockname()[1]), "0"]
     if creation:
         args += ["0","2","0","1","1","2","3","0","0","FixtureHero"]
@@ -99,13 +100,13 @@ with listener() as login, listener() as world:
                 forward_in(conn, peer)
                 for _ in range(3):
                     forward_out(conn, peer)
-            if mode not in ("verify-mismatch", "select-mismatch", "zone-missing-self"):
+            if mode not in ("verify-mismatch", "select-mismatch", "zone-missing-self", "zone-xor-missing-self"):
                 forward_in(conn, peer)
                 assert line(peer) == "CLOSE"
         stdout, stderr = app.communicate(timeout=8)
         _, peer_stderr = peer.communicate(timeout=8)
         assert peer.returncode == 0, peer_stderr
-        if mode == "zone-missing-self":
+        if mode in ("zone-missing-self", "zone-xor-missing-self"):
             assert app.returncode == 2, stdout
             assert "without self view and speed" in stderr, stderr
             assert "Initial zone snapshot observed" not in stdout
@@ -127,7 +128,8 @@ with listener() as login, listener() as world:
             assert stdout.count(" empty") == 4
             if zone:
                 assert "Initial zone snapshot observed. CharID=73 Position=1,0,0 AttackSpeed=3 MoveSpeed=4 Weather=1" in stdout, stdout
-                assert "Zone observation closed; full admission and XOR transition unverified" in stdout
+                assert "Zone observation closed; full admission and native cipher boundary unverified" in stdout
+                assert ("Receive profile=XOR" if zone_xor else "Receive profile=AES") in stdout
             else:
                 assert "Five-slot roster received; world session closed" in stdout
             if creation:
