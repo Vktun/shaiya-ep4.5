@@ -32,6 +32,7 @@ bash scripts/build-ep45.sh
 - [主地图与副本选择](docs/ep45-zone-selector.md)
 - [原版世界帧及数据库调度](docs/ep45-world-schedule.md)
 - [玩家移动及断线资源绑定](docs/ep45-movement.md)
+- [角色保存及恢复文件](docs/ep45-save-binding.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
