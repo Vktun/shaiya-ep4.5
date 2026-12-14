@@ -1,12 +1,84 @@
 #include "movement_binding.hpp"
 #include "synchronous_route.hpp"
 #include <stdexcept>
+#include <set>
 #include <utility>
 
 namespace ep45::world {
 namespace game = eternity::game;
 using Ports = SessionOwner::Runtime::Ports;
 using Disconnect = Ports::DisconnectService;
+
+MoveGameplay::Other bind_inventory_dispatch(Root::Strand strand,
+    std::weak_ptr<SessionOwner> owner,ResolveInventoryInputs resolve,MoveGameplay::Other other) {
+    if(owner.expired()||!resolve||!other)
+        throw std::invalid_argument("Incomplete live inventory dispatch");
+    auto active=std::make_shared<std::set<MoveSession*>>();
+    return [strand=std::move(strand),owner=std::move(owner),resolve=std::move(resolve),
+            other=std::move(other),active](MoveSession& session,const eternity::net::Packet& packet) {
+        if(!strand.running_in_this_thread())
+            throw std::logic_error("Inventory dispatch outside world strand");
+        if(packet.size()<2) throw std::invalid_argument("Malformed gameplay packet");
+        if(packet[1]!=2||(packet[0]!=5&&packet[0]!=6)) {other(session,packet);return;}
+        const bool pickup=packet[0]==5;
+        if(packet.size()<(pickup?6U:5U))
+            throw std::invalid_argument("Malformed inventory packet");
+        auto world=owner.lock();
+        auto pin=session.shared_from_this();
+        auto* zone=session.admission().zone;
+        if(!world||!zone||!session.world_user())
+            throw std::logic_error("Inventory requires admitted session");
+        auto& actor=session.world_user()->actor;
+        auto validate=[&] {
+            if(session.closing()||session.dispatch_failed()||!session.world_user()||
+               &session.world_user()->actor!=&actor||session.admission().location!=4||
+               session.admission().zone!=zone||!zone->users||!zone->items||
+               zone->users->find_actor(actor.id())!=&actor||!actor.status().in_zone||
+               actor.account_id()!=session.account_id()||
+               world->registry().retain_actor(actor)!=pin||
+               world->registry().find_account(session.account_id())!=pin)
+                throw std::logic_error("Inventory lost exact retained actor or zone");
+        };
+        validate();
+        if(!active->insert(&session).second)
+            throw std::logic_error("Reentrant inventory request for session");
+        struct Guard {
+            std::set<MoveSession*>& active;MoveSession* session;
+            ~Guard(){active.erase(session);}
+        } guard{*active,&session};
+        auto p=resolve(session,*zone);
+        validate();
+        if(!p.lifetime||p.zone!=zone||!p.assets||!p.pool||!p.actions||
+           (pickup?!p.pickup:!p.drop))
+            throw std::invalid_argument("Missing real inventory providers");
+        if(!zone->map||zone->map->settings.id<0||zone->map->settings.id>65535||
+           p.assets->maps.find(static_cast<std::uint16_t>(zone->map->settings.id))!=zone->map)
+            throw std::logic_error("Inventory map belongs to foreign catalog");
+        // Check after the original exchange/shop prefix and pickup setting
+        // read, before the original handler reaches mutation. The provider
+        // must retain item and zone ownership through synchronous callbacks.
+        struct Actions final:game::VerticalInventoryActions {
+            game::VerticalInventoryActions& inner;
+            decltype(validate)& check;
+            Actions(game::VerticalInventoryActions& a,decltype(validate)& c):inner(a),check(c){}
+            void cancel_action_exchange(game::Actor& a) override {check();inner.cancel_action_exchange(a);check();}
+            void end_shop(game::Actor& a) override {check();inner.end_shop(a);check();}
+            bool pickup_checks() override {check();auto value=inner.pickup_checks();check();return value;}
+        } actions(*p.actions,validate);
+        if(pickup) {
+            auto quests=session.quests_lease();
+            if(!quests||!quests->quests().owns_actor(actor))
+                throw std::logic_error("Pickup requires installed live quest owner");
+            game::VerticalQuestPickupWorld quest_pickup(actor,quests->quests(),*p.pickup);
+            (void)game::vertical_inventory_guarded_pickup_request(actor,packet,
+                *zone->items,p.assets->item_quests,quest_pickup,*p.pool,actions);
+        } else {
+            (void)game::vertical_inventory_guarded_drop_request(actor,packet,*p.drop,*p.pool,actions);
+        }
+        // The native handler already produced its original reply or ignore
+        // outcome. No second dispatch, grant or synthetic response here.
+    };
+}
 
 struct MovementBinding::State {
     decltype(Ports::configure_admission) configure_original, configure;
@@ -67,13 +139,14 @@ void MovementBinding::bind(Root::Strand strand, const std::shared_ptr<SessionOwn
     if (!strand.running_in_this_thread() || !owner || !state->installed || state->composition ||
         owner->registry().size() || !inputs.lifetime || !inputs.party || !inputs.duel ||
         !inputs.guild || !inputs.shop || !inputs.guild_refresh || !inputs.log_bytes ||
-        !inputs.stack_bytes || !inputs.speeds || !inputs.other)
+        !inputs.stack_bytes || !inputs.speeds || !inputs.inventory || !inputs.other)
         throw std::invalid_argument("Incomplete live movement providers");
     auto retained = std::make_shared<MovementInputs>(std::move(inputs));
     auto world = MoveWorld::create(retained,owner->registry(),users,*retained->party,
         retained->shop,*retained->duel,*retained->guild,retained->guild_refresh,
         retained->log_bytes,*retained->speeds,game::world_frame_tick_ms,retained->stack_bytes);
-    auto composition = world->composition<MoveGameplay>(strand,retained->other);
+    auto inventory = bind_inventory_dispatch(strand,owner,retained->inventory,retained->other);
+    auto composition = world->composition<MoveGameplay>(strand,std::move(inventory));
     Ports decorated{};
     decorated.configure_admission = [configure=state->configure_original](
         MoveSession& session, game::WorldAdmissionUser& user, const game::PlayerSnapshot& snapshot) {
