@@ -37,6 +37,7 @@ struct LoginReply {
 struct WorldExchange;
 class Roster;
 class EntryPreparation;
+class ZoneObservation;
 struct CreateCharacter;
 class LoginExchange {
 public:
@@ -73,6 +74,8 @@ struct WorldExchange {
     std::uint8_t accept_create(View payload);
     Bytes select_character(const Roster& roster,std::uint8_t slot,std::uint32_t expected_id);
     void finish_preparation(const EntryPreparation& preparation);
+    Bytes request_zone();
+    void finish_zone_observation(const ZoneObservation& observation);
     Bytes close_request();
 private:
     friend class LoginExchange;
@@ -80,7 +83,7 @@ private:
     CounterStream outbound_,inbound_;
     std::uint32_t uid_;
     Block token_;
-    enum class Stage { initial, claiming, roster, country_requested, creating, preparing, prepared, closed };
+    enum class Stage { initial, claiming, roster, country_requested, creating, preparing, prepared, observing_zone, zone_observed, closed };
     Stage stage_=Stage::initial;
     std::uint8_t requested_country_=2;
     bool creation_attempted_=false;

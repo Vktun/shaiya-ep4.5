@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 #include "entry.hpp"
+#include "zone_observation.hpp"
 #include <algorithm>
 #include <set>
 #include <stdexcept>
@@ -195,7 +196,7 @@ Bytes WorldExchange::take_claim(){
     stage_=Stage::claiming;return claim;
 }
 void WorldExchange::decrypt(std::span<std::uint8_t> p){
-    demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested||stage_==Stage::preparing,"World receive outside session");
+    demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested||stage_==Stage::preparing||stage_==Stage::observing_zone,"World receive outside session");
     inbound_.apply(p);
 }
 void WorldExchange::accept_greeting(View p){
@@ -235,8 +236,18 @@ void WorldExchange::finish_preparation(const EntryPreparation& preparation){
            preparation.character_id()==selected_character_,"Character preparation incomplete or foreign");
     stage_=Stage::prepared;
 }
+Bytes WorldExchange::request_zone(){
+    demand(stage_==Stage::prepared,"Zone request requires completed character preparation");
+    Bytes packet{1,2};
+    outbound_.apply(packet);stage_=Stage::observing_zone;return packet;
+}
+void WorldExchange::finish_zone_observation(const ZoneObservation& observation){
+    demand(stage_==Stage::observing_zone&&observation.complete()&&
+           observation.character_id()==selected_character_,"Incomplete or foreign zone observation");
+    stage_=Stage::zone_observed;
+}
 Bytes WorldExchange::close_request(){
-    demand(stage_==Stage::roster||stage_==Stage::country_requested||stage_==Stage::prepared,"World roster session not established");
+    demand(stage_==Stage::roster||stage_==Stage::country_requested||stage_==Stage::prepared||stage_==Stage::zone_observed,"World roster session not established");
     Bytes packet{2,0};outbound_.apply(packet);stage_=Stage::closed;return packet;
 }
 Bytes country_request(const Roster& roster,std::uint8_t country){

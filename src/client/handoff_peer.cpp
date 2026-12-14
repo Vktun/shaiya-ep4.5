@@ -36,7 +36,9 @@ int main(int argc,char** argv){
     const bool reject_create=argc==2&&std::string_view(argv[1])=="reject";
     const bool creation=create||reject_create;
     const bool select_mismatch=argc==2&&std::string_view(argv[1])=="select-mismatch";
-    const bool select=(argc==2&&std::string_view(argv[1])=="select")||select_mismatch;
+    const bool zone_bad=argc==2&&std::string_view(argv[1])=="zone-missing-self";
+    const bool zone=(argc==2&&std::string_view(argv[1])=="zone")||zone_bad;
+    const bool select=(argc==2&&std::string_view(argv[1])=="select")||select_mismatch||zone;
     const bool verify_mismatch=argc==2&&std::string_view(argv[1])=="verify-mismatch";
     try{
         using Number=std::unique_ptr<BIGNUM,decltype(&BN_clear_free)>;
@@ -110,6 +112,15 @@ int main(int argc,char** argv){
             send(game_write,{0x14,1,1,0,0,0});
             send(game_write,{0x1b,2,0,1});
             send(game_write,{0x0b,1,0});
+        }
+        if(zone){
+            check(receive(game_read)==Bytes({1,2}));
+            Bytes view(29);view[0]=1;view[1]=2;view[2]=static_cast<std::uint8_t>(zone_bad?74:73);
+            view[6]=1;view[9]=0;view[10]=0;view[11]=0x80;view[12]=0x3f; // x=1
+            send(game_write,view);
+            send(game_write,{0x1c,5,73,0,0,0,3,4});
+            send(game_write,{0x51,4,0,1,2});
+            if(zone_bad)return 0;
         }
         check(receive(game_read)==Bytes({2,0}));
         std::cout<<"CLOSE"<<std::endl;

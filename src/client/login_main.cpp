@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 #include "entry.hpp"
+#include "zone_observation.hpp"
 #include <charconv>
 #include <iostream>
 #include <stdexcept>
@@ -133,10 +134,11 @@ int main(int argc,char** argv){
     const std::string_view mode=argc>1?argv[1]:"";
     const bool create_mode=mode=="--create-test";
     const bool verify_mode=mode=="--verify-created";
-    const bool select_mode=mode=="--select-test";
+    const bool zone_mode=mode=="--zone-test";
+    const bool select_mode=mode=="--select-test"||zone_mode;
     const bool roster_mode=mode=="--roster"||create_mode||verify_mode||select_mode;
     if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode)||(argc==10&&verify_mode)||(argc==8&&select_mode))){
-        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --select-test LOGIN_PORT WORLD_PORT REALM_ID SLOT UID CHAR_ID (disposable local SQL only) | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only) | --verify-created LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT UID CHAR_ID NAME\n";
+        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --select-test|--zone-test LOGIN_PORT WORLD_PORT REALM_ID SLOT UID CHAR_ID (disposable local SQL only) | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only) | --verify-created LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT UID CHAR_ID NAME\n";
         return 2;
     }
     try{
@@ -266,10 +268,28 @@ int main(int argc,char** argv){
                      <<" MaxSP="<<c.max_sp<<" Position="<<c.x<<','<<c.y<<','<<c.z
                      <<" WorldDay="<<preparation.world_day()<<" Money="<<c.money<<" Experience="<<c.experience
                      <<" OtherPackets="<<preparation.other_packets()<<'\n';
-            // Stop before zone admission. Selection may have database effects.
+            if(zone_mode){
+                // Initial scene packets are AES in the pinned reference TCP
+                // test. Do not try both ciphers or guess a switch marker.
+                world.send_packet(session->request_zone());
+                ZoneObservation observation(expected_id);
+                while(!observation.complete()){
+                    auto packet=world.packet();session->decrypt(packet);observation.receive(packet);
+                }
+                session->finish_zone_observation(observation);
+                const auto& view=observation.self();
+                std::cout<<"Initial zone snapshot observed. CharID="<<view.id
+                         <<" Position="<<view.x<<','<<view.y<<','<<view.z
+                         <<" AttackSpeed="<<unsigned(observation.attack_speed())
+                         <<" MoveSpeed="<<unsigned(observation.move_speed())
+                         <<" Weather="<<unsigned(observation.weather_type())
+                         <<" OtherPackets="<<observation.other_packets()<<'\n';
+            }
+            // No automatic XOR switch or gameplay. Selection/admission can affect SQL.
         }
         world.send_packet(session->close_request());world.expect_close();
-        std::cout<<"Five-slot roster received; world session closed. No map entry.\n";
+        if(zone_mode)std::cout<<"Zone observation closed; full admission and XOR transition unverified.\n";
+        else std::cout<<"Five-slot roster received; world session closed. No map entry.\n";
         if(verify_mode)std::cout<<"Fresh login roster identity and country verified (no create request).\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
