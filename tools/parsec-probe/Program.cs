@@ -9,11 +9,12 @@ using Parsec.Shaiya.Monster;
 using Parsec.Shaiya.Item;
 using Parsec.Shaiya.Skill;
 using Parsec.Shaiya.NpcQuest;
+using Parsec.Shaiya.Svmap;
 
 // Local, read-only diagnostic adapter. Actual decoding is performed by Parsec.
-if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster" && args[0] != "item" && args[0] != "skill" && args[0] != "npcskill" && args[0] != "npcquest"))
+if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster" && args[0] != "item" && args[0] != "skill" && args[0] != "npcskill" && args[0] != "npcquest" && args[0] != "svmap"))
 {
-    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster|item|skill|npcskill|npcquest PATH");
+    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster|item|skill|npcskill|npcquest|svmap PATH");
     return 2;
 }
 try
@@ -169,6 +170,54 @@ try
                 }))
             }));
         }
+    }
+    else if (args[0] == "svmap")
+    {
+        int size = reader.ReadInt32();
+        if (size <= 0 || size > 8192 || (long)size * size % 8 != 0)
+            throw new InvalidDataException("Unsupported map dimensions for probe");
+        Skip((long)size * size / 8);
+        int cell = reader.ReadInt32();
+        if (cell <= 0 || cell > size)
+            throw new InvalidDataException("Invalid map cell size");
+        Skip((long)Count(100000) * 12); // Ladders
+        int areas = Count(100000);
+        for (int i = 0; i < areas; i++)
+        {
+            Skip(24);
+            Skip((long)Count(100000) * 8);
+        }
+        int npcs = Count(100000);
+        for (int i = 0; i < npcs; i++)
+        {
+            Skip(8);
+            Skip((long)Count(100000) * 16);
+        }
+        Skip((long)Count(100000) * 36); // Portals
+        Skip((long)Count(100000) * 36); // Spawn areas
+        Skip((long)Count(100000) * 32); // Named areas
+        End();
+        var map = ParsecReader.FromBuffer<Svmap>("probe.svmap", data, Episode.EP4, Encoding.Latin1);
+        if (!data.SequenceEqual(map.GetBytes(Episode.EP4, Encoding.Latin1)))
+            throw new InvalidDataException("svmap round-trip differs from input");
+        object Pos(Parsec.Shaiya.Common.Vector3 v) => new { x = v.X, y = v.Y, z = v.Z };
+        object Box(Parsec.Shaiya.Common.BoundingBox b) => new { lower = Pos(b.LowerLimit), upper = Pos(b.UpperLimit) };
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            format = "svmap", episode = "EP4", roundTrip = true, mapSize = map.MapSize, cellSize = map.CellSize,
+            maskBytes = map.MapMask.Length,
+            maskSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(map.MapMask)).ToLowerInvariant(),
+            maskSetBits = map.MapMask.Sum(b => (long)System.Numerics.BitOperations.PopCount((uint)b)),
+            ladders = map.Ladders.Select(l => Pos(l.Position)),
+            monsterAreas = map.MonsterAreas.Select(m => new { area = Box(m.Area),
+                monsters = m.Monsters.Select(s => new { mobId = s.MobId, count = s.Count }) }),
+            npcs = map.Npcs.Select(n => new { npcType = n.NpcType, npcId = n.NpcId,
+                positions = n.Positions.Select(p => new { position = Pos(p.Position), yaw = p.Yaw }) }),
+            portals = map.Portals.Select(p => new { position = Pos(p.PortalPosition), factionOrPortalId = p.FactionOrPortalId,
+                minLevel = p.MinLevel, maxLevel = p.MaxLevel, targetMapId = p.TargetMapId, targetPosition = Pos(p.TargetMapPosition) }),
+            spawns = map.Spawns.Select(s => new { unknown1 = s.Unknown1, faction = (int)s.Faction, unknown2 = s.Unknown2, area = Box(s.Area) }),
+            namedAreas = map.NamedAreas.Select(n => new { area = Box(n.Area), nameId1 = n.NameIdentifier1, nameId2 = n.NameIdentifier2 })
+        }));
     }
     else if (args[0] == "npcquest")
     {

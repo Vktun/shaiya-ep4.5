@@ -161,4 +161,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert q["results"][0]["exp"] == 1000 and q["results"][0]["money"] == 200
     for bad in (npc_data[:-1],npc_data+b"\0",struct.pack("<i",2147483647),encrypted):
         call("npcquest",bad,False)
+    # svmap: 8x8 bit mask, one entry in each list.
+    import hashlib
+    mask = bytes([0x81,0x03,0,0,0,0,0,0])
+    box = struct.pack("<6f",1,2,3,4,5,6)
+    vector = struct.pack("<3f",1,2,3)
+    map_data = (struct.pack("<i",8)+mask+struct.pack("<i",4)+
+                struct.pack("<i",1)+vector+
+                struct.pack("<i",1)+box+struct.pack("<iII",1,123,5)+
+                struct.pack("<iiii",1,2,12,1)+vector+struct.pack("<f",0.5)+
+                struct.pack("<i",1)+vector+struct.pack("<iHHI",7,10,60,19)+vector+
+                struct.pack("<iiii",1,0,1,0)+box+
+                struct.pack("<i",1)+box+struct.pack("<ii",4,8))
+    result = call("svmap",map_data)
+    assert result["roundTrip"] and result["mapSize"] == 8 and result["cellSize"] == 4
+    assert result["maskBytes"] == 8 and result["maskSetBits"] == 4
+    assert result["maskSha256"] == hashlib.sha256(mask).hexdigest()
+    assert result["monsterAreas"][0]["monsters"] == [{"mobId":123,"count":5}]
+    assert result["npcs"][0]["npcId"] == 12 and result["npcs"][0]["positions"][0]["yaw"] == 0.5
+    assert result["portals"][0]["targetMapId"] == 19 and result["portals"][0]["maxLevel"] == 60
+    assert result["spawns"][0]["area"]["upper"] == {"x":4,"y":5,"z":6}
+    assert result["namedAreas"][0]["nameId2"] == 8
+    for bad in (map_data[:-1],map_data+b"\0",struct.pack("<i",2147483647),
+                struct.pack("<i",3),map_data[:16]+struct.pack("<i",2147483647)):
+        call("svmap",bad,False)
 print("Pinned Parsec resource adapter smoke passed.")
