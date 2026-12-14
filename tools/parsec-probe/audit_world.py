@@ -110,8 +110,16 @@ def main():
     parser.add_argument("--items", required=True, type=pathlib.Path)
     parser.add_argument("--npcquest", required=True, type=pathlib.Path)
     parser.add_argument("--catalog", required=True, type=pathlib.Path)
-    parser.add_argument("--map", nargs=2, action="append", required=True, metavar=("ID", "PATH"))
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--map", nargs=2, action="append", metavar=("ID", "PATH"))
+    mode.add_argument("--reference-map-check", type=pathlib.Path)
+    parser.add_argument("--map-ini", type=pathlib.Path)
+    parser.add_argument("--authorized-reference", action="store_true")
     args = parser.parse_args()
+    if args.reference_map_check and (not args.map_ini or not args.authorized_reference):
+        parser.error('Reference map mode requires --map-ini and --authorized-reference')
+    if args.map and (args.map_ini or args.authorized_reference):
+        parser.error('Reference options require --reference-map-check')
 
     def read(kind, path):
         result = subprocess.run(
@@ -126,13 +134,30 @@ def main():
         catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
         maps = []
         seen = set()
-        for raw_id, path in args.map:
-            map_id = int(raw_id)
-            if not 0 <= map_id <= 0xffffffff or map_id in seen:
-                raise ValueError("Invalid or duplicate input map ID")
-            seen.add(map_id)
-            maps.append((map_id, read("svmap", pathlib.Path(path))))
+        if args.reference_map_check:
+            result = subprocess.run(
+                [str(args.reference_map_check.resolve(strict=True)), "--references-json",
+                 str(args.map_ini.resolve(strict=True))], capture_output=True, timeout=120, check=True)
+            payload = json.loads(result.stdout)
+            if payload.get("format") != "ep45-reference-map-refs-v1" or payload.get("nativeBehaviorVerified") is not False:
+                raise ValueError("Unexpected reference map report")
+            for m in payload["maps"]:
+                map_id = m["id"]
+                if type(map_id) is not int or not 0 <= map_id <= 65535 or map_id in seen:
+                    raise ValueError("Invalid or duplicate reference map ID")
+                seen.add(map_id)
+                maps.append((map_id, m))
+            if not maps or seen != set(catalog["mapIds"]):
+                raise ValueError("Reference map IDs do not match supplied catalog")
+        else:
+            for raw_id, path in args.map:
+                map_id = int(raw_id)
+                if not 0 <= map_id <= 0xffffffff or map_id in seen:
+                    raise ValueError("Invalid or duplicate input map ID")
+                seen.add(map_id)
+                maps.append((map_id, read("svmap", pathlib.Path(path))))
         report = audit(read("item", args.items), read("npcquest", args.npcquest), maps, catalog)
+        report["mapSource"] = "authorized-reference" if args.reference_map_check else "parsec-diagnostic"
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
         print(f"World audit input failed: {error}", file=sys.stderr)
         return 2

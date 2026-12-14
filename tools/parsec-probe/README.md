@@ -38,3 +38,14 @@ Use `ParsecProbe.dll item /path/to/plain/Item.SData` and `ParsecProbe.dll skill 
 ### Cross-resource world audit
 
 Run `python3 tools/parsec-probe/audit_world.py path/to/ParsecProbe.dll --items Item.SData --npcquest NpcQuest.SData --catalog catalog.json --map 0 0.svmap --map 19 19.svmap`. The catalog is caller-supplied JSON such as `{"mobIds":[123],"mapIds":[0,19]}` from an authorized verified ID export, not Monster.SData row offsets. Map IDs are explicit and need not be inferred from filenames. Checks NPC type/id, merchant and quest items, item-to-quest links, NPC quest links, prior/next quest, positive-count kill/item requirements, monster spawn IDs, gate and portal target map IDs. Duplicate item/NPC/quest keys are reported. The item-link index interpretation uses the pinned upstream 256x256 loop. Zero optional prior/next quest and reward pairs and zero-count requirements are diagnostic skip conventions, not confirmed native sentinel rules. Map zero is checked. Quest start/end NPC semantics and skill IDs are explicitly not checked. Exit 0 means no findings in supplied scope, 1 means findings, 2 means input/probe failure. Never treat this as proof of complete original runtime compatibility or use it to modify data.
+
+### EP4.5 reference map compatibility mode (authorization required)
+
+The pinned Eternity MapDefinition loader has a different layout from the Parsec Svmap reader: ceil rather than floor mask length, door records rather than a CellSize field, grouped bind areas, and other-area attributes. Do not normalize these fields or automatically retry another layout. After obtaining permission and building the existing authorized reference target, use:
+
+```sh
+build/login-compat/ep45-map-check --references-json original/server/Data/Map.ini
+python3 tools/parsec-probe/audit_world.py path/to/ParsecProbe.dll --items Item.SData --npcquest NpcQuest.SData --catalog catalog.json --reference-map-check build/login-compat/ep45-map-check --map-ini original/server/Data/Map.ini --authorized-reference
+```
+
+This mode reuses the already linked ServerMaps loader; it outputs numeric references from the actual configured map IDs (including aliases), not a second implementation of the file parser. Catalog IDs must exactly match configured IDs. It does not prepare live zones, validate trailing bytes or verify native behavior. The old --map mode remains diagnostic. Authorized C++ smoke now covers an 81x81 map with doors, monster/NPC records, portals and grouped bind areas. This reference-linked build and real original files still require local permission and testing. The default independent build does not link the reference. No third-party source or game resources are copied into the project.
