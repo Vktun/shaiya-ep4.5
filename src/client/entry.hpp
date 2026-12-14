@@ -25,6 +25,7 @@ public:
     // packets are counted, not claimed decoded.
     void receive(View payload);
     bool complete() const noexcept {return state_==Stage::prepared;}
+    std::uint32_t character_id() const noexcept {return id_;}
     const InitialCharacter& character() const;
     std::size_t other_packets() const noexcept {return other_;}
     std::uint32_t world_day() const noexcept {return world_day_;}

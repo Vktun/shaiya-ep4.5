@@ -35,7 +35,8 @@ int main(int argc,char** argv){
     const bool create=argc==2&&std::string_view(argv[1])=="create";
     const bool reject_create=argc==2&&std::string_view(argv[1])=="reject";
     const bool creation=create||reject_create;
-    const bool select=argc==2&&std::string_view(argv[1])=="select";
+    const bool select_mismatch=argc==2&&std::string_view(argv[1])=="select-mismatch";
+    const bool select=(argc==2&&std::string_view(argv[1])=="select")||select_mismatch;
     const bool verify_mismatch=argc==2&&std::string_view(argv[1])=="verify-mismatch";
     try{
         using Number=std::unique_ptr<BIGNUM,decltype(&BN_clear_free)>;
@@ -99,7 +100,9 @@ int main(int argc,char** argv){
         if(verify_mismatch)return 0;
         if(select){
             check(receive(game_read)==Bytes({4,1,73,0,0,0}));
-            send(game_write,{4,1,0,73,0,0,0});
+            send(game_write,{0x0b,5,73,0,0,0,2,50,0});
+            send(game_write,{4,1,0,static_cast<std::uint8_t>(select_mismatch?74:73),0,0,0});
+            if(select_mismatch)return 0;
             send(game_write,{4,4,1,0,0,0});
             Bytes data(59);data[0]=5;data[1]=1;data[6]=100;data[8]=50;data[10]=75;
             send(game_write,data);

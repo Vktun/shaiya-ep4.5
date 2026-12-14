@@ -224,13 +224,15 @@ std::uint8_t WorldExchange::accept_create(View p){
     stage_=Stage::roster;
     return p[2];
 }
-Bytes WorldExchange::select_character(const Roster& roster,std::uint8_t slot){
+Bytes WorldExchange::select_character(const Roster& roster,std::uint8_t slot,std::uint32_t expected_id){
     demand(stage_==Stage::roster&&!creation_attempted_,"Character selection not available");
     auto packet=selection_request(roster,slot);
-    outbound_.apply(packet);stage_=Stage::preparing;return packet;
+    demand(roster.slots()[slot].id==expected_id,"Selected slot does not match expected CharID");
+    outbound_.apply(packet);selected_character_=expected_id;stage_=Stage::preparing;return packet;
 }
-void WorldExchange::finish_preparation(){
-    demand(stage_==Stage::preparing,"No active character preparation");
+void WorldExchange::finish_preparation(const EntryPreparation& preparation){
+    demand(stage_==Stage::preparing&&preparation.complete()&&
+           preparation.character_id()==selected_character_,"Character preparation incomplete or foreign");
     stage_=Stage::prepared;
 }
 Bytes WorldExchange::close_request(){

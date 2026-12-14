@@ -33,7 +33,7 @@ Bytes selection_request(const Roster& roster,std::uint8_t slot){
     for(unsigned i=0;i<4;++i)packet.push_back(static_cast<std::uint8_t>(c.id>>(8*i)));
     return packet;
 }
-EntryPreparation::EntryPreparation(std::uint32_t id):id_(id){require(id>0,"Missing selection identity");}
+EntryPreparation::EntryPreparation(std::uint32_t id):id_(id){require(id>0&&id<=0x7fffffffU,"Invalid selection identity");}
 const InitialCharacter& EntryPreparation::character() const{
     require(complete(),"Character preparation incomplete");return character_;
 }
@@ -44,7 +44,11 @@ void EntryPreparation::receive(View p){
     const auto opcode=u16(p,0);
     if(previous==Stage::awaiting_ack){
         // Original effect initialization may notify before the 0104 response.
-        if(opcode!=0x0104){++other_;state_=previous;return;}
+        if(opcode==0x050b){
+            require(p.size()==9&&u32(p,2)==id_&&p[6]<=2,"Invalid initial resource notice");
+            ++other_;state_=previous;return;
+        }
+        require(opcode==0x0104,"Unsupported packet before character selection acknowledgement");
         require(p.size()==7&&p[2]==0&&u32(p,3)==id_,"Character selection refused or wrong identity");
         state_=Stage::awaiting_day;return;
     }
@@ -53,7 +57,7 @@ void EntryPreparation::receive(View p){
         world_day_=u32(p,2);state_=Stage::catalogs;return;
     }
     switch(opcode){
-    case 0x0104:case 0x0404:case 0x0201:case 0x0112:case 0x0113:
+    case 0x0104:case 0x0404:case 0x0201:case 0x0112:case 0x0113:case 0xa301:case 0x0101:case 0x0102:case 0x0109:
         throw std::runtime_error("Unexpected selection, admission or automatic-character packet");
     case 0x0105:
         require(!data_&&p.size()>=59&&p.size()<=83&&p.back()==0&&
@@ -77,6 +81,9 @@ void EntryPreparation::receive(View p){
     case 0x010b:
         require(data_&&skills_&&clock_&&flags_,"Quick slots before required preparation markers");
         batch(p,3,5,255);state_=Stage::prepared;return;
+    case 0x050b:
+        require(p.size()==9&&u32(p,2)==id_&&p[6]<=2,"Invalid initial resource notice");
+        ++other_;break;
     default:++other_;break;
     }
     state_=Stage::catalogs;

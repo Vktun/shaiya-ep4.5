@@ -36,6 +36,7 @@ struct LoginReply {
 };
 struct WorldExchange;
 class Roster;
+class EntryPreparation;
 struct CreateCharacter;
 class LoginExchange {
 public:
@@ -70,8 +71,8 @@ struct WorldExchange {
     Bytes choose_country(const Roster& roster,std::uint8_t country);
     Bytes create_character(const Roster& roster,const CreateCharacter& request);
     std::uint8_t accept_create(View payload);
-    Bytes select_character(const Roster& roster,std::uint8_t slot);
-    void finish_preparation();
+    Bytes select_character(const Roster& roster,std::uint8_t slot,std::uint32_t expected_id);
+    void finish_preparation(const EntryPreparation& preparation);
     Bytes close_request();
 private:
     friend class LoginExchange;
@@ -83,6 +84,7 @@ private:
     Stage stage_=Stage::initial;
     std::uint8_t requested_country_=2;
     bool creation_attempted_=false;
+    std::uint32_t selected_character_=0;
 };
 struct Character {
     std::uint32_t id=0,created=0;

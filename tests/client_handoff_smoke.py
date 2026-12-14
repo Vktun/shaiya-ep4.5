@@ -49,7 +49,7 @@ def forward_out(conn, peer):
 mode = sys.argv[3] if len(sys.argv) > 3 else 'roster'
 creation = mode in ('create', 'reject')
 verification = mode in ('verify', 'verify-mismatch')
-selection = mode == 'select'
+selection = mode in ('select', 'select-mismatch')
 with listener() as login, listener() as world:
     peer = subprocess.Popen([fixture, mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
@@ -60,7 +60,7 @@ with listener() as login, listener() as world:
     if verification:
         args += ["1", "2", "42", "73", "FixtureHero"]
     if selection:
-        args += ["2"]
+        args += ["2", "42", "73"]
     app = subprocess.Popen(args,
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True)
@@ -92,15 +92,19 @@ with listener() as login, listener() as world:
                         forward_out(conn, peer)
             if selection:
                 forward_in(conn, peer)
-                for _ in range(7):
+                for _ in range(2 if mode == "select-mismatch" else 8):
                     forward_out(conn, peer)
-            if mode != "verify-mismatch":
+            if mode not in ("verify-mismatch", "select-mismatch"):
                 forward_in(conn, peer)
                 assert line(peer) == "CLOSE"
         stdout, stderr = app.communicate(timeout=8)
         _, peer_stderr = peer.communicate(timeout=8)
         assert peer.returncode == 0, peer_stderr
-        if mode == "verify-mismatch":
+        if mode == "select-mismatch":
+            assert app.returncode == 2, stdout
+            assert "wrong identity" in stderr, stderr
+            assert "Character preparation markers received" not in stdout
+        elif mode == "verify-mismatch":
             assert app.returncode == 2, stdout
             assert "Persisted country differs" in stderr, stderr
             assert "Fresh login roster identity and country verified" not in stdout

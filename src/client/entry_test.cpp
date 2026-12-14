@@ -23,6 +23,7 @@ int main(){
         reject([&]{invalid.receive(Bytes{4,1,0,73,0,0,0});});
         EntryPreparation entry(73);
         reject([&]{entry.character();});
+        entry.receive(Bytes{0x0b,5,73,0,0,0,2,50,0});
         entry.receive(Bytes{4,1,0,73,0,0,0});entry.receive(Bytes{4,4,1,0,0,0});
         Bytes body(59);body[0]=5;body[1]=1;body[6]=100;body[8]=50;body[10]=75;
         entry.receive(body);entry.receive(Bytes{8,1,0});entry.receive(Bytes{0x14,1,1,0,0,0});
@@ -31,6 +32,12 @@ int main(){
         reject([&]{entry.receive(Bytes{0x0b,1,0});});
         EntryPreparation short_entry(73);short_entry.receive(Bytes{4,1,0,73,0,0,0});short_entry.receive(Bytes{4,4,0,0,0,0});
         reject([&]{short_entry.receive(Bytes{0x0b,1,0});});
+        EntryPreparation early(73);reject([&]{early.receive(body);});
+        EntryPreparation foreign(73);reject([&]{foreign.receive(Bytes{0x0b,5,74,0,0,0,2,50,0});});
+        EntryPreparation malformed(73);malformed.receive(Bytes{4,1,0,73,0,0,0});malformed.receive(Bytes{4,4,0,0,0,0});
+        auto nonfinite=body;nonfinite[32]=128;nonfinite[33]=127;
+        reject([&]{malformed.receive(nonfinite);});
+        check(entry.character_id()==73&&entry.other_packets()==1);
         std::cout<<"Selection, preparation and world XOR fixtures passed.\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
