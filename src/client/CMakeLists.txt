@@ -11,7 +11,7 @@ target_link_libraries(ep45-client-login PRIVATE ep45-client-protocol)
 if(WIN32)
     target_link_libraries(ep45-client-login PRIVATE ws2_32)
 endif()
-add_library(ep45-client-resources STATIC resources/archive.cpp resources/texture.cpp resources/sdata.cpp resources/mesh.cpp resources/terrain.cpp resources/terrain_mesh.cpp resources/static_world.cpp resources/region_scene.cpp)
+add_library(ep45-client-resources STATIC resources/archive.cpp resources/texture.cpp resources/sdata.cpp resources/mesh.cpp resources/terrain.cpp resources/terrain_mesh.cpp resources/static_world.cpp resources/region_scene.cpp resources/terrain_material.cpp)
 target_compile_features(ep45-client-resources PUBLIC cxx_std_20)
 target_include_directories(ep45-client-resources PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 add_executable(ep45-client-assets resources/archive_main.cpp)
@@ -67,6 +67,9 @@ if(BUILD_TESTING)
     add_test(NAME ep45-client-region-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_region_smoke.py" "$<TARGET_FILE:ep45-client-decode>")
     set_tests_properties(ep45-client-region-smoke PROPERTIES TIMEOUT 45)
+    add_test(NAME ep45-client-layer-smoke COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_layer_smoke.py" "$<TARGET_FILE:ep45-client-decode>")
+    set_tests_properties(ep45-client-layer-smoke PROPERTIES TIMEOUT 45)
     if(WIN32)
         add_test(NAME ep45-client-preview-smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_preview_smoke.py" "$<TARGET_FILE:ep45-client-preview>")
@@ -82,6 +85,10 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_region_smoke.py"
             "$<TARGET_FILE:ep45-client-decode>" "$<TARGET_FILE:ep45-client-viewer>")
         set_tests_properties(ep45-client-region-viewer-smoke PROPERTIES TIMEOUT 65)
+        add_test(NAME ep45-client-layer-render-smoke COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_layer_smoke.py"
+            "$<TARGET_FILE:ep45-client-decode>" "$<TARGET_FILE:ep45-client-preview>" "$<TARGET_FILE:ep45-client-viewer>")
+        set_tests_properties(ep45-client-layer-render-smoke PROPERTIES TIMEOUT 95)
     endif()
     add_test(NAME ep45-client-tcp-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_tcp_smoke.py" "$<TARGET_FILE:ep45-client-login>")

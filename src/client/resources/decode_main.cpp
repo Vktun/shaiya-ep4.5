@@ -17,9 +17,11 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    const bool region=argc==12&&std::string_view(argv[3])=="region-info";
+    const bool layered=argc==13&&std::string_view(argv[3])=="region-layered-info";
+    const bool bake=argc==11&&std::string_view(argv[3])=="layer-rgba";
+    const bool region=(argc==12&&std::string_view(argv[3])=="region-info")||layered;
     const bool materials=argc==6&&std::string_view(argv[3])=="terrain-textures";
-    if(argc!=5&&!region&&!materials){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | terrain-textures WLD TEXTURE_ROOT | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
+    if(argc!=5&&!region&&!bake&&!materials){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | terrain-textures WLD TEXTURE_ROOT | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT | region-layered-info ... TERRAIN_ROOT | layer-rgba WLD FALLBACK X Z NX NZ TERRAIN_ROOT\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);
         if(materials){
@@ -34,14 +36,23 @@ int main(int argc,char** argv){
             }
             return std::cout?0:1;
         }
-        if(region){
+        if(region||bake){
             auto number=[](std::string_view text){
                 std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
                 if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid region option");
                 return n;
             };
-            const auto scene=load_building_region(a,argv[4],argv[5],
-                {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])},argv[10],argv[11]);
+            const TerrainPatch patch{number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])};
+            if(bake){
+                const auto terrain=Terrain::decode(a.read(argv[4]));
+                const auto image=load_layered_ground(a,terrain,patch,argv[5],argv[10]);
+#ifdef _WIN32
+                if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw std::runtime_error("Cannot configure binary output");
+#endif
+                std::cout.write(reinterpret_cast<const char*>(image.image.rgba.data()),static_cast<std::streamsize>(image.image.rgba.size()));
+                return std::cout?0:1;
+            }
+            const auto scene=load_building_region(a,argv[4],argv[5],patch,argv[10],argv[11],layered?argv[12]:"");
             std::cout<<"Region buildings="<<scene.buildings<<" models="<<scene.models
                 <<" textures="<<scene.textures.size()<<" draws="<<scene.meshes.size()<<'\n';
             return std::cout?0:1;

@@ -85,14 +85,15 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int main(int argc,char** argv){
-    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke] | wld-scene WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT [--smoke]\n";return 2;}
+    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke] | wld-scene WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT [--smoke] | wld-layered WLD FALLBACK X Z NX NZ MODEL_ROOT TEXTURE_ROOT TERRAIN_ROOT [--smoke]\n";return 2;}
     try{
         const std::string_view type=argv[3];const bool building=type=="wld-building";
-        const bool automatic=type=="wld-scene";
+        const bool layered=type=="wld-layered";
+        const bool automatic=type=="wld-scene"||layered;
         const bool terrain=type=="wld"||building||automatic;
         const bool smoke=std::string_view(argv[argc-1])=="--smoke";
         const int args=argc-(smoke?1:0);
-        if((building&&args<13)||(!building&&args!=(automatic?12:terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
+        if((building&&args<13)||(!building&&args!=(layered?13:automatic?12:terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
         if(!terrain&&type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
         resources::Archive archive(argv[1],argv[2]);
         std::vector<resources::Mesh> meshes;
@@ -107,7 +108,7 @@ int main(int argc,char** argv){
             };
             if(automatic){
                 auto scene=resources::load_building_region(archive,argv[4],argv[5],
-                    {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])},argv[10],argv[11]);
+                    {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])},argv[10],argv[11],layered?argv[12]:"");
                 std::cout<<"Region buildings="<<scene.buildings<<" models="<<scene.models<<" textures="<<scene.textures.size()<<" draws="<<scene.meshes.size()<<'\n';
                 meshes=std::move(scene.meshes);textures=std::move(scene.textures);material_ids=std::move(scene.material_ids);
             }else{

@@ -11,6 +11,8 @@
 #include "texture.hpp"
 #include "mesh_scene.hpp"
 #include "terrain_mesh.hpp"
+#include "terrain_material.hpp"
+#include "region_scene.hpp"
 #include <charconv>
 #include <algorithm>
 #include <array>
@@ -79,15 +81,17 @@ std::vector<unsigned char> render(const std::vector<Mesh>& meshes,const Texture&
 }
 }
 int main(int argc,char** argv){
-    if(argc!=6&&argc!=10){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH | wld|wld-region WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z (PPM to stdout)\n";return 2;}
+    if(argc!=6&&argc!=10&&argc!=11){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH | wld|wld-region WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z | wld-layered WLD FALLBACK X Z NX NZ TERRAIN_ROOT (PPM to stdout)\n";return 2;}
     try{
         const std::string_view type=argv[3];
-        const bool region=type=="wld-region";
+        const bool layered=type=="wld-layered";
+        const bool region=type=="wld-region"||layered;
         const bool terrain=type=="wld"||region;
-        if((terrain&&argc!=10)||(!terrain&&(argc!=6||(type!="3do"&&type!="3dc"&&type!="cape"))))throw std::runtime_error("Invalid preview layout or arguments");
+        if((terrain&&argc!=(layered?11:10))||(!terrain&&(argc!=6||(type!="3do"&&type!="3dc"&&type!="cape"))))throw std::runtime_error("Invalid preview layout or arguments");
         const auto layout=type=="3do"?MeshLayout::object_3do:type=="3dc"?MeshLayout::skeletal_3dc:MeshLayout::cape_3dc;
         Archive archive(argv[1],argv[2]);
         std::vector<Mesh> meshes;
+        Texture texture;
         if(terrain){
             auto number=[](std::string_view s){
                 std::uint32_t n=0;const auto r=std::from_chars(s.data(),s.data()+s.size(),n);
@@ -98,8 +102,9 @@ int main(int argc,char** argv){
             const auto field=Terrain::decode(archive.read(argv[4]));
             if(region)meshes=make_terrain_region(field,patch);
             else meshes.push_back(make_terrain_mesh(field,patch));
+            if(layered){texture=load_layered_ground(archive,field,patch,argv[5],argv[10]).image;for(auto& m:meshes)set_region_uv(m,patch);}
         }else meshes.push_back(decode_mesh(archive.read(argv[4]),layout));
-        const auto texture=decode_dds(archive.read(argv[5]));
+        if(!layered)texture=decode_dds(archive.read(argv[5]));
         const auto image=render(meshes,texture,terrain,region);
         if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw std::runtime_error("Cannot configure binary output");
         std::cout<<"P6\n"<<width<<' '<<height<<"\n255\n";

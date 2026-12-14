@@ -1,5 +1,6 @@
 #include "region_scene.hpp"
 #include "static_world.hpp"
+#include "terrain_material.hpp"
 #include <map>
 #include <array>
 #include <stdexcept>
@@ -63,8 +64,35 @@ TerrainMaterials load_terrain_materials(Archive& archive,const Terrain& terrain,
     }
     return out;
 }
+LayeredGround load_layered_ground(Archive& archive,const Terrain& terrain,TerrainPatch region,
+                                  std::string_view fallback,std::string_view terrain_root){
+    if(terrain_root!="-")(void)normalized(terrain_root);
+    std::map<std::string,Texture> cache;std::uint64_t bytes=0;
+    auto texture=[&](std::string path)->const Texture&{
+        const auto key=normalized(archive.find(path).path);
+        if(auto i=cache.find(key);i!=cache.end())return i->second;
+        const auto data=archive.read(key);
+        Texture value;
+        if(key.ends_with(".dds"))value=decode_dds(data);
+        else if(key.ends_with(".tga"))value=decode_tga(data);
+        else throw std::invalid_argument("Unsupported terrain texture suffix");
+        bytes+=value.rgba.size();
+        if(bytes>64ULL*1024*1024)throw std::runtime_error("Terrain source texture budget exceeded");
+        return cache.emplace(key,std::move(value)).first->second;
+    };
+    auto source=[&](std::uint8_t index)->const Texture&{
+        if(index==255)return texture(std::string(fallback));
+        auto path=normalized(terrain.layers().at(index).texture);
+        if(terrain_root!="-")path=normalized(terrain_root)+"/"+path;
+        // Prefer the exact TGA name. Only absent TGA may resolve to same-path DDS.
+        if(path.ends_with(".tga")&&!archive.assets().contains(path))path.replace(path.size()-4,4,".dds");
+        return texture(path);
+    };
+    LayeredGround result;result.image=bake_terrain_material(terrain,region,source);
+    result.source_textures=cache.size();return result;
+}
 RegionScene load_building_region(Archive& archive,std::string_view wld,std::string_view ground,
-                                 TerrainPatch region,std::string_view model_root,std::string_view texture_root){
+                                 TerrainPatch region,std::string_view model_root,std::string_view texture_root,std::string_view terrain_root){
     if(model_root!="-")(void)normalized(model_root);
     if(texture_root!="-")(void)normalized(texture_root);
     RegionScene out;
@@ -86,7 +114,14 @@ RegionScene load_building_region(Archive& archive,std::string_view wld,std::stri
         const auto id=out.textures.size();
         out.textures.push_back(std::move(t));texture_ids.emplace(key,id);return id;
     };
-    out.material_ids.resize(out.meshes.size(),texture(ground));
+    if(terrain_root.empty())out.material_ids.resize(out.meshes.size(),texture(ground));
+    else{
+        auto baked=load_layered_ground(archive,terrain,region,ground,terrain_root);
+        texture_bytes=baked.image.rgba.size();
+        out.textures.push_back(std::move(baked.image));
+        out.material_ids.resize(out.meshes.size(),0);
+        for(auto& m:out.meshes)set_region_uv(m,region);
+    }
     const auto& group=objects.groups[0];
     for(const auto& p:group.instances){
         if(p.position[0]<2.0*region.x||p.position[0]>2.0*(region.x+region.cells_x)||

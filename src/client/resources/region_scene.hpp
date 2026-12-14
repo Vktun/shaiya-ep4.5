@@ -19,6 +19,8 @@ struct RegionScene {
 };
 // Diagnostic resolver: references are relative to explicitly supplied roots.
 // "-" means archive root. No global basename search or silent fallback.
+struct LayeredGround {Texture image;std::size_t source_textures=0;};
+LayeredGround load_layered_ground(Archive&,const Terrain&,TerrainPatch,std::string_view fallback,std::string_view terrain_root);
 RegionScene load_building_region(Archive&,std::string_view wld,std::string_view ground,
-                                 TerrainPatch,std::string_view model_root,std::string_view texture_root);
+                                 TerrainPatch,std::string_view model_root,std::string_view texture_root,std::string_view terrain_root={});
 }

@@ -76,3 +76,14 @@ ep45-client-preview.exe data.sah data.saf wld-region World/0.wld Terrain/Detail/
 ### 批量建筑预览与资源缓存
 
 `ep45-client-decode.exe data.sah data.saf region-info World/0.wld Terrain/ground.dds 0 0 128 128 Entity/Building Entity/Texture`；交互窗口将 region-info 改为 wld-scene 并使用 ep45-client-viewer.exe。两个末尾参数是模型和纹理的显式档案根路径（- 表示档案根）；保留引用的相对子路径、ASCII 大小写折叠、仅纹理后缀 .tga 转 .dds。缺失、非法路径或预算超限立即失败，不做全局同名搜索、不静默省略对象。以建筑原点筛选区域（不做碰撞盒裁剪），缓存已解码 SMOD 与 DDS，每个实例仍独立变换网格。Scene 按同一 Texture 对象共享 GPU SRV，当前不做几何实例化或共享着色器；单次最多32绘制项、50万顶点、300万索引、64MiB模型原始数据及64MiB唯一纹理解码预算。该目录及后缀转换是诊断约定，不是已验证的原版资源查找规则。树木等其他类型、地表多层混合及实际原版地图仍未接入。合成测试覆盖重复建筑、缓存数量、区域筛选、缺失纹理、路径拒绝与 Windows 窗口；真实资源尚待提供。
+
+### WLD 四角地表材质诊断预览
+
+固定 shStudio MapHeight::loadTextures 参考每8格取四角纹理索引，原版客户端的混合细节未确认。独立实现诊断规则：全局8格分块四角索引（地图末端截短），双线性权重混合各层 RGBA，tile_size 解释为世界单位重复周期，最近邻周期采样；255 用显式 fallback 纹理（16世界单位周期）。区域纹理每格4像素，最多2048×2048，所有地形块共享同一区域UV与GPU纹理。不是原版材质着色器或原版混合权重；不修改WLD、碰撞、资源。按显式 terrain root 查找 .tga/.dds，优先实际 TGA，缺失时仅同路径 DDS；没有全局同名查找。64MiB源纹理缓存预算，缺失/坏 tile size/非法路径直接失败。建筑仍采用此前显式目录与缓存规则。
+
+```powershell
+ep45-client-preview.exe data.sah data.saf wld-layered World/0.wld Terrain/fallback.dds 0 0 128 128 Terrain/Detail > layered.ppm
+ep45-client-viewer.exe data.sah data.saf wld-layered World/0.wld Terrain/fallback.dds 0 0 128 128 Entity/Building Entity/Texture Terrain/Detail
+``
+
+另有 `ep45-client-decode ... layer-rgba WLD FALLBACK X Z NX NZ TERRAIN_ROOT` 原始RGBA输出及 `region-layered-info ... MODEL_ROOT TEXTURE_ROOT TERRAIN_ROOT` CPU场景检查。路径仅示例。合成红蓝材质验证精确插值、子区域一致性、255、实际 TGA/DDS 及失败路径，Windows 增加离屏像素与窗口验收。真实 EP4.5 原版资源、材质权重与显示效果仍待对照验证。
