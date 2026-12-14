@@ -1,0 +1,25 @@
+name: EP4.5 tooling
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/preflight_ep45.py'
+      - 'tests/test_preflight_ep45.py'
+      - '.github/workflows/ep45-tooling.yml'
+  pull_request:
+    paths:
+      - 'scripts/preflight_ep45.py'
+      - 'tests/test_preflight_ep45.py'
+      - '.github/workflows/ep45-tooling.yml'
+permissions:
+  contents: read
+jobs:
+  preflight-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p 'test_preflight_ep45.py' -v

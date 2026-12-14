@@ -17,6 +17,7 @@ bash scripts/build-ep45.sh
 
 ## 工程导航
 
+- [资源及数据库预检](docs/ep45-resource-preflight.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
