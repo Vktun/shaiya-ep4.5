@@ -32,3 +32,5 @@ build/auth/ep45-account .local/accounts.sqlite verify testuser
 参考上游的 LoginServer Authenticate 回调可承接本模块返回值；实际接入需确认上游授权，保留会话、重复登录、realm 和 world token 逻辑，并验证原版客户端凭据确实可由既有协议解析。上线前必须实现每账号/IP 限流、并发 KDF 限制、审计、密码重置、真实 SQL 身份绑定检查，以及验证停用与在线会话策略。旧客户端传输协议不能视为现代安全协议，当前仅用于隔离测试。未验证真实客户端、数据库、角色创建，不能声明游戏可登录。
 
 原版 MD5 路径缺失仍是原版行为还原的研究项，不是本独立认证实现的前置条件。
+
+建议使用 [测试身份预检与绑定入口](ep45-account-bootstrap.md)，它会在本地凭据创建前查询真实 SQL 游戏身份。原版 SQL 用户初始化仍需确认实际契约。
