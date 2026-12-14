@@ -19,14 +19,14 @@ case "${1:-independent}" in
         # Explicit flag is an operator assertion of permission. No flag is
         # inferred from a previous independent build or an environment value.
         cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-        cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-creation-check ep45-character-restore-check-test ep45-actor-effect-restore-test ep45-instance-wait-test --parallel "$JOBS"
+        cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-creation-check ep45-character-restore-check-test ep45-actor-effect-restore-test ep45-instance-wait-test ep45-reference-combat-scheduler-test --parallel "$JOBS"
         rc=0
         build/login-compat/ep45-login-probe --isolated-roster missing.sqlite || rc=$?
         test "$rc" -eq 2
         python3 tests/test_map_check.py build/login-compat/ep45-map-check -v
         python3 tests/test_character_check_cli.py build/login-compat/ep45-character-check -v
         python3 tests/test_creation_check_cli.py build/login-compat/ep45-creation-check -v
-        for test in ep45-instance-wait-test ep45-actor-effect-restore-test ep45-character-restore-check-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test; do
+        for test in ep45-reference-combat-scheduler-test ep45-instance-wait-test ep45-actor-effect-restore-test ep45-character-restore-check-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test; do
             timeout 45s "build/login-compat/$test"
         done
         ;;

@@ -26,3 +26,5 @@
 ## 登录至角色列表的真实 TCP 交接测试
 
 ep45-world-handoff-smoke 组合实际 LoginServer / WorldServer、独立 SQLite 凭据、同一个 SessionRegistry、原版测试协议 peer 与角色列表 encoder。使用本机临时端口，测试登录 UID、在线 realm、登录 socket 关闭后 handoff 保留、错误 token 不消耗合法 handoff、分片 A301 正常认领、加密 greeting/五槽 roster 传输、原版有界重复认领拒绝以及双服务真实 drain 后会话与 claim 释放。SQL 身份与角色记录是明确的合成 fixture；不执行创建角色、真实 SQL、入图或战斗。授权验证脚本增加此目标并为二进制 fixture 增加超时，超时判失败而非成功清理。实际编译及执行仍待授权；不使用假定的 CI 成功状态。
+
+[装备感知攻击绑定及相位差异](ep45-combat-zone-binding.md)：新增真实 retained session/zone 调用边界；上游 WorldRoot 的旧相位尚不可直接替换，不提前读取武器、不叠加第二次攻击。
