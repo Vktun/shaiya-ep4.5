@@ -22,3 +22,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 - 任务：通过同一已安装的 VerticalQuestSession 调用 kill_mob，使用真实 MobQuestLinks，保留上游任务计数、完成、DB 和客户端消息顺序。
 - 剩余抽象服务（死亡广播、查找、队伍锁和范围、掉落、祭坛、日志、效果清理）仍须真实绑定，无空实现、无固定经验或随机替代掉落。所有借用数据必须在整个同步死亡回调期间保留；禁止中途重入回收。奖励有副作用，不支持异常后盲目重试。
 - 验收待办：授权编译；单人击杀、队伍多人分配、升级后的 level 投影、任务完成、拒绝外来或过期 projection、真实掉落与死亡日志，以及真实客户端/SQL 回读。现有独立 CI 不覆盖本授权代码；本次未执行授权验证。
+
+## 死亡奖励验收扩展
+
+保留并行提交 c2d5cfe 的 MobRewardWorld。奖励前补充实际 ZoneUsers 中 Actor 指针一致性检查，不能只凭会话 registry 与 admission location 判断在线地图归属。授权 verify 脚本直接复用固定上游 experience_award、mob_quests、vertical_quests、mob_drops_range_delivery、mob_drops_delivery_bridge、zone_mob_deaths 六个测试及其原始 oracle，构建和执行均在显式授权路径。此为新增回归门禁，不等同本地 MobRewardWorld 全量测试，更不代表真实队伍、掉落、经验与任务闭环已经运行；尚未执行授权构建。

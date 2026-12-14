@@ -120,7 +120,9 @@ private:
            session->admission().location!=4||!session->admission().zone)
             throw std::logic_error("Mob reward lost live session");
         auto& actor=session->world_user()->actor;
-        if(actor.id()!=user.id||actor.account_id()!=session->account_id()||
+        const auto* zone=session->admission().zone;
+        if(!zone->users||zone->users->find_actor(actor.id())!=&actor||
+           actor.id()!=user.id||actor.account_id()!=session->account_id()||
            !actor.status().in_zone||session->party_user().id!=user.id||
            session->party_requests().country!=user.country||
            registry_->retain_actor(actor)!=session||

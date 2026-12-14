@@ -92,3 +92,27 @@ foreach(combat_case IN ITEMS vertical_combat_hit vertical_combat_live_damage ver
     target_include_directories(ep45-reference-${combat_case}-test PRIVATE "${REFERENCE}/tests")
     target_link_libraries(ep45-reference-${combat_case}-test PRIVATE eternity_game)
 endforeach()
+
+add_executable(ep45-reference-experience_award-test "${REFERENCE}/tests/experience_award_unit.cpp")
+target_include_directories(ep45-reference-experience_award-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-experience_award-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_quests-test "${REFERENCE}/tests/mob_quests_unit.cpp")
+target_include_directories(ep45-reference-mob_quests-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_quests-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-vertical_quests-test "${REFERENCE}/tests/vertical_quests_unit.cpp")
+target_include_directories(ep45-reference-vertical_quests-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-vertical_quests-test PRIVATE eternity_quest_start_items_actor eternity_world)
+
+add_executable(ep45-reference-mob_drops_range_delivery-test "${REFERENCE}/tests/mob_drops_range_delivery_unit.cpp")
+target_include_directories(ep45-reference-mob_drops_range_delivery-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_drops_range_delivery-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_drops_delivery_bridge-test "${REFERENCE}/tests/mob_drops_delivery_bridge_unit.cpp")
+target_include_directories(ep45-reference-mob_drops_delivery_bridge-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_drops_delivery_bridge-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-zone_mob_deaths-test "${REFERENCE}/tests/zone_mob_deaths_unit.cpp")
+target_include_directories(ep45-reference-zone_mob_deaths-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-zone_mob_deaths-test PRIVATE eternity_game)
