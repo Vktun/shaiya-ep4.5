@@ -9,3 +9,7 @@ prepare_world_host 将 WorldResources 接到真实 SessionOwner / WorldRoot：�
 start_prepared_host 使用实际 PreparedWorldHost 的 SQL roster、commands、selection、network registry。先构造真实 loopback WorldServer，再 root.start，最后开始 accept。端口冲突发生于世界激活前；root.start false/throw 时仍保留真实 transport，realm 保持 offline。若 listener 从未构造成功，LiveWorldShutdown 可处理 world absent，仍需真实 login stop receipt。prepare_offline 仅用于 fresh root，不得提前调用 transport.start。
 
 take_host_shutdown 在构造真实 shutdown owner 后交接并释放 host 与调用者的 root/session/transport aliases，避免这些引用阻碍 release。调用者保存返回对象再 begin/poll，保持 socket/world/DB executors 活跃。未实现独立 main、真实部署 providers 或 readiness 发布；授权编译和真实启动/停止失败测试尚未执行。
+
+## 双端点统一启动与失败边界
+
+start_prepared_endpoints 固定使用 PreparedWorldHost 的同一 network registry 与单一 offline RealmDirectory；登录只绑定本机端口，先保留实际 LoginServer，再通过 start_prepared_host 绑定 WorldServer、启动 root、提交 world accept，最后提交 login accept。调用者必须提供实际隔离认证/限流 backend；没有自动 realm online 或 readiness 假设。任一步失败保留已存在 listener，take_host_shutdown 允许从未构造的登录/世界端点为空；TransportDrain 独立测试覆盖 world-only、两端均未构造及真实失败通知，缺失端点不需要伪造 stop receipt；仍必须执行外部 producer、实际 root/DB、资源和 owner 的关闭门禁。部分 root.start 失败是否能够完全释放须实测，不能因无 listener 推断 root 清理完成。未执行授权构建及真实端口冲突/SQL/客户端测试。本次未新增 main，也未补齐实际部署服务提供者。

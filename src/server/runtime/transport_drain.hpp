@@ -10,12 +10,17 @@ public:
     enum class Endpoint { login, world };
     enum class State { idle, pending, complete, failed, absent };
     explicit TransportDrain(bool has_world) noexcept
-        : world_(has_world ? State::idle : State::absent) {}
+        : TransportDrain(true,has_world) {}
+    // Both listeners can be absent after a construction failure. An absent
+    // endpoint means no transport ever existed, not an inferred stop receipt.
+    TransportDrain(bool has_login,bool has_world) noexcept
+        : login_(has_login ? State::idle : State::absent),
+          world_(has_world ? State::idle : State::absent) {}
 
     bool begin() noexcept {
         if (started_) return false;
         started_ = true;
-        login_ = State::pending;
+        if (login_ != State::absent) login_ = State::pending;
         if (world_ != State::absent) world_ = State::pending;
         return true;
     }
@@ -47,7 +52,7 @@ public:
         return started_ && finished(login_) && finished(world_);
     }
     bool successful() const noexcept {
-        return terminal() && login_ == State::complete &&
+        return terminal() && (login_ == State::complete || login_ == State::absent) &&
             (world_ == State::complete || world_ == State::absent);
     }
 private:

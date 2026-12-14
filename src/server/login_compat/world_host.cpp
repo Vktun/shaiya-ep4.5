@@ -113,6 +113,31 @@ void start_prepared_host(asio::io_context& socket_io,Root::Strand strand,
     start_live_endpoint(socket_io,std::move(strand),host.root,host.owner,host.network,realms,
         std::move(options),host.roster,host.commands,host.selection,transport);
 }
+void start_prepared_endpoints(asio::io_context& io,Root::Strand strand,
+    PreparedWorldHost& host,const std::shared_ptr<eternity::auth::RealmDirectory>& realms,
+    eternity::net::LoginServerOptions login_options,eternity::net::Authenticate authenticate,
+    eternity::net::WorldServerOptions world_options,std::shared_ptr<eternity::net::LoginServer>& login,
+    std::shared_ptr<eternity::net::WorldServer>& world){
+    if(!strand.running_in_this_thread()||!host.owner||!host.root||!host.network||
+       !host.resources||!realms||!authenticate||login||world||
+       login_options.address!="127.0.0.1"||world_options.address!="127.0.0.1"||
+       world_options.realm>=254||!host.owner->registry().matches_network_binding(host.network,world_options.realm)||
+       host.owner->registry().admission_closed()||!host.root->world_accepts_initialization()||
+       host.root->world_send_running())
+        throw std::invalid_argument("Incomplete or non-isolated host endpoints");
+    auto configured=realms->snapshot();
+    if(configured.size()!=1||configured.front().id!=world_options.realm||configured.front().status!=2)
+        throw std::invalid_argument("Host endpoints require one offline realm");
+    login_options.realms=configured;
+    // Login constructor binds but does not accept. Keep its actual object
+    // available for cleanup even if world listener binding or root start fails.
+    login=std::make_shared<eternity::net::LoginServer>(io,std::move(login_options),
+        std::move(authenticate),host.network,realms);
+    start_prepared_host(io,strand,host,realms,std::move(world_options),world);
+    login->start();
+    // Neither listener submission nor a bound port proves readiness.
+    // No realm publication, no fallback roster, no automatic retry.
+}
 std::unique_ptr<LiveWorldShutdown> take_host_shutdown(Root::Strand strand,PreparedWorldHost& host,
     std::shared_ptr<eternity::net::LoginServer>& login,
     std::shared_ptr<eternity::net::WorldServer>& world,

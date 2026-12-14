@@ -64,6 +64,16 @@ void start_prepared_host(asio::io_context&,Root::Strand,PreparedWorldHost&,
     const std::shared_ptr<eternity::auth::RealmDirectory>&,
     eternity::net::WorldServerOptions,std::shared_ptr<eternity::net::WorldServer>&);
 
+// Construct both listeners using the prepared host's exact registry and realm
+// directory. Login stays unstarted until the world start has returned.
+// The caller retains any constructed listener on failure and drains it.
+// Authentication must be the actual isolated identity/limiter backend.
+void start_prepared_endpoints(asio::io_context&,Root::Strand,PreparedWorldHost&,
+    const std::shared_ptr<eternity::auth::RealmDirectory>&,
+    eternity::net::LoginServerOptions,eternity::net::Authenticate,
+    eternity::net::WorldServerOptions,std::shared_ptr<eternity::net::LoginServer>&,
+    std::shared_ptr<eternity::net::WorldServer>&);
+
 // Transfer existing aliases only after shutdown coordinator construction
 // succeeds. Retain returned coordinator before calling begin() and poll().
 std::unique_ptr<LiveWorldShutdown> take_host_shutdown(Root::Strand,PreparedWorldHost&,

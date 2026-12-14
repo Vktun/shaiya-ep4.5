@@ -35,6 +35,20 @@ int main() {
         require(!login_only.report(E::world, true), "Reject absent endpoint callback");
         require(login_only.report(E::login, true) && login_only.successful(), "Login-only drain");
 
+        Drain world_only(false,true);
+        require(world_only.begin() && !world_only.terminal(),"Wait for real world stop");
+        require(world_only.state(E::login)==S::absent,"No login endpoint");
+        require(!world_only.report(E::login,true),"Absent login has no receipt");
+        require(world_only.request(E::login,[]{throw std::runtime_error("must not submit");}),
+                "Absent login is not submitted");
+        require(world_only.report(E::world,false) && world_only.terminal() &&
+                !world_only.successful(),"World-only failure is not success");
+        Drain none(false,false);
+        require(!none.terminal(),"Absent endpoints still need shutdown fence");
+        require(none.begin() && none.successful(),"No listeners to drain");
+        require(!none.report(E::login,true) && !none.report(E::world,true),
+                "No fabricated receipts for absent listeners");
+
         Drain failed(false);
         failed.begin();
         require(!failed.request(E::login, [] { throw std::runtime_error("submit failed"); }),

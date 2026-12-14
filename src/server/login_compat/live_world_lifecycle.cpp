@@ -41,9 +41,9 @@ LiveWorldShutdown::LiveWorldShutdown(Root::Strand strand,const std::shared_ptr<R
     std::shared_ptr<net::WorldServer> world,std::shared_ptr<auth::RealmDirectory> realms,
     LiveShutdownInputs inputs)
     :strand_(std::move(strand)),owner_(owner),root_(root),login_(std::move(login)),
-     world_(std::move(world)),realms_(std::move(realms)),inputs_(std::move(inputs)), sockets_(static_cast<bool>(world_)){
+     world_(std::move(world)),realms_(std::move(realms)),inputs_(std::move(inputs)), sockets_(static_cast<bool>(login_),static_cast<bool>(world_)){
     require_strand();
-    if(!root_||!owner_||!login_||!realms_||!inputs_.external_producers_fenced||
+    if(!root_||!owner_||!realms_||!inputs_.external_producers_fenced||
        !inputs_.socket_quiescent||inputs_.trackers.empty())
         throw std::invalid_argument("Incomplete live shutdown dependencies");
     for(const auto& tracker:inputs_.trackers)
@@ -70,7 +70,7 @@ void LiveWorldShutdown::begin(){
 }
 void LiveWorldShutdown::poll_transport(){
     auto receipts=receipts_;
-    (void)sockets_.request(Endpoint::login,[&]{
+    if(login_)(void)sockets_.request(Endpoint::login,[&]{
         login_->stop([receipts]{receipts->login.store(true,std::memory_order_release);});
     });
     if(world_)(void)sockets_.request(Endpoint::world,[&]{
@@ -81,7 +81,7 @@ void LiveWorldShutdown::poll_transport(){
     // These upstream APIs dispatch onto their socket strands. Retrying a
     // failed notification/submission never fabricates a completion receipt.
     try{
-        if(sockets_.state(Endpoint::login)==State::pending){
+        if(login_&&sockets_.state(Endpoint::login)==State::pending){
             if(login_->pending_authentication_delivery_failures())login_->retry_authentication_delivery_failures();
             if(login_->pending_handoff_disconnects())login_->retry_handoff_disconnects();
             if(login_->pending_replacement_disconnects())login_->retry_replacement_disconnects();

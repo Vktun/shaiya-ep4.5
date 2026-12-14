@@ -35,6 +35,16 @@ int main(){
         TransportDrain bad(true);bad.begin();bad.report(Endpoint::login,true);bad.report(Endpoint::world,false);
         check(!failed.transport_finished(bad)&&failed.phase()==Phase::blocked);
         reject([&]{failed.producers_fenced(true);});check(!failed.successful());
+        WorldShutdownOrder no_listeners;no_listeners.fenced();
+        TransportDrain absent(false,false);absent.begin();
+        check(no_listeners.transport_finished(absent));
+        check(!no_listeners.producers_fenced(false));
+        check(no_listeners.producers_fenced(true));
+        check(!no_listeners.world_finished(false,true));
+        check(no_listeners.world_finished(true,true));
+        check(!no_listeners.resources_released(false));
+        check(no_listeners.resources_released(true));
+        no_listeners.owner_finished();check(no_listeners.successful());
         WorldShutdownOrder interrupted;interrupted.fenced();interrupted.block();
         reject([&]{interrupted.owner_finished();});
         std::cout<<"World shutdown ordering, callback gates and fail-closed transitions passed.\n";

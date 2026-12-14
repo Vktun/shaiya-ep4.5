@@ -30,8 +30,8 @@ struct LiveShutdownInputs {
     std::function<bool()> socket_quiescent;
 };
 
-// Null WorldServer is permitted only if listener construction never completed.
-// The actual login transport still must drain.
+// Null LoginServer/WorldServer is permitted only if that listener was never
+// constructed. Every actual transport must still return a real stop receipt.
 // Retain this object and all real service dependencies until complete. Poll
 // on the world strand, with both transport and DB executors still running.
 // Blocked means retain owners for explicit recovery, not safe destruction.
