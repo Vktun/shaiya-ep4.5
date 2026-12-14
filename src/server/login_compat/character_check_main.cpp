@@ -2,6 +2,10 @@
 #include "character_restore_check.hpp"
 #include "eternity/game/world_assets.hpp"
 #include "eternity/game/vertical_entry.hpp"
+#include "eternity/game/vertical_session_character.hpp"
+#include "eternity/game/item_pool.hpp"
+#include <set>
+#include <tuple>
 #include "eternity/storage/sql_server.hpp"
 #include <array>
 #include <charconv>
@@ -31,12 +35,15 @@ struct Options {
     std::uint32_t uid, character;
     std::uint8_t server;
     std::filesystem::path map_ini;
+    bool actor_fixture;
 };
 Options parse(int argc, char** argv) {
-    if (argc < 5 || argc > 6 || std::string_view(argv[1]) != "--disposable-sql-test")
+    if (argc < 5 || argc > 6 || (std::string_view(argv[1]) != "--disposable-sql-test" &&
+         std::string_view(argv[1]) != "--disposable-actor-test"))
         throw std::invalid_argument("Explicit disposable database test mode required");
     return {positive(argv[2], 2147483647), positive(argv[3], 2147483647),
-            static_cast<std::uint8_t>(argc == 6 ? positive(argv[5], 255) : 1), argv[4]};
+            static_cast<std::uint8_t>(argc == 6 ? positive(argv[5], 255) : 1), argv[4],
+            std::string_view(argv[1]) == "--disposable-actor-test"};
 }
 
 std::string account_name(storage::SqlServer& db, std::uint32_t uid) {
@@ -56,6 +63,113 @@ net::Packet selection_packet(std::uint32_t id) {
     for (unsigned i = 0; i < 4; ++i)
         request.push_back(static_cast<std::uint8_t>(id >> (i * 8)));
     return request;
+}
+
+void require(bool ok,const char* message) {
+    if(!ok) throw std::runtime_error(message);
+}
+
+// Check *resolved* inventory identities and content, retaining multiplicity.
+// Craft and definition ID may be normalized later by the actual Actor loader.
+auto item_key(const game::PlayerItem& i) {
+    return std::make_tuple(i.uid,i.type,i.type_id,i.bag,i.slot,i.count,i.quality,i.gems);
+}
+using ItemKey=decltype(item_key(std::declval<const game::PlayerItem&>()));
+std::multiset<ItemKey> item_keys(const std::vector<game::PlayerItem>& items) {
+    std::multiset<ItemKey> result;
+    std::set<std::uint64_t> uids;
+    for(const auto& i:items) {
+        require(i.uid && uids.insert(i.uid).second,"Missing or duplicate inventory UID");
+        require(!i.relocated,"Inventory required original duplicate-slot repair");
+        result.insert(item_key(i));
+    }
+    return result;
+}
+// Deliberately limited to an offline, neutral-benefit initialization fixture.
+// Never substitute this scene for production: no zone, party, effect DB
+// delivery or combat backend. Unexpected live work makes the test fail.
+class OfflineScene final : public game::ActorScene, public game::ActorEffectDatabase {
+public:
+    unsigned forbidden=0,self_packets=0;
+    void send_self(const net::Packet&) noexcept override {++self_packets;}
+    void send_nearby(const net::Packet&) override {++forbidden;}
+    void send_cell_view(const net::Packet&) override {++forbidden;}
+    std::optional<bool> party_kind() const noexcept override {return std::nullopt;}
+    void send_party(const net::Packet&) noexcept override {++forbidden;}
+    void reset_damage() override {++forbidden;}
+    std::optional<std::uint32_t> allocate_effect_id() noexcept override {++forbidden;return std::nullopt;}
+    void release_effect_id(std::uint32_t) noexcept override {++forbidden;}
+    std::uint32_t tick_ms() const noexcept override {return 1000;}
+    void stop_target_mob(std::uint32_t) override {++forbidden;}
+    void taunt(std::uint16_t,float) override {++forbidden;}
+    game::ZoneUsers* user_zone() override {return nullptr;}
+    game::UserShapeSocial user_shape_social() override {return {};}
+    void finish_periodic_damage(game::EffectStatus&,const game::SkillDefinition&,
+                               const game::EffectSource&,std::uint32_t) override {++forbidden;}
+    void send_effect_database(const net::Packet&) noexcept override {++forbidden;}
+};
+void verify_actor(game::VerticalPersistenceSelection selection,const std::shared_ptr<game::WorldAssets>& assets,
+                  std::uint8_t country) {
+    const auto& p=selection.snapshot;
+    require(p.effects.empty() && p.core.guild_id==0 && country<=1,
+            "Actor fixture requires no persisted effects, no guild, and selected country");
+    require(p.warnings.empty(),"Actor fixture cannot ignore load warnings");
+    game::GroundItemPool pool;
+    OfflineScene scene;
+    game::ActorLoadOptions load;
+    load.tick_ms=scene.tick_ms();load.country=country;load.inventory_pool=&pool;
+    // Explicit fixture policy: disconnected_seconds=0, billing_type=0,
+    // no blessing. This is not evidence of a live billing/blessing state.
+    {
+        game::VerticalSessionCharacter owner(std::move(selection),assets->actor_rules,load,scene);
+        auto& pipeline=owner.pipeline();
+        const auto& loaded=pipeline.result();
+        require(loaded.actor && !loaded.learned.invalid,"Actor or learned definition missing");
+        require(loaded.quests.invalid_active.empty() &&
+                loaded.quests.active.size()==owner.snapshot().quests.size() &&
+                loaded.quests.finished.size()==owner.snapshot().finished_quests.size(),
+                "Quest definition restoration incomplete");
+        pipeline.equipment();pipeline.passive();pipeline.effects();pipeline.billing();
+        auto& actor=*loaded.actor;
+        const auto& snapshot=owner.snapshot();
+        require(actor.id()==snapshot.core.character.id &&
+                actor.account_id()==snapshot.core.user_id &&
+                actor.money()==snapshot.core.money &&
+                actor.status().level==snapshot.core.character.level &&
+                actor.appearance().identity.name==snapshot.core.character.name &&
+                actor.appearance().identity.country==country &&
+                !actor.status().in_zone,"Actor identity, money or admission state differs");
+        require(item_keys(actor.inventory())==item_keys(snapshot.items),"Actor inventory differs");
+        for(const auto& item:snapshot.items) {
+            const auto retained=actor.retained_inventory_item(item.bag,item.slot);
+            const auto* definition=assets->items.find(item.type,item.type_id);
+            require(retained && retained->item && retained->pool==&pool &&
+                    pool.is_allocated(*retained->item) && definition &&
+                    retained->item->definition==definition &&
+                    retained->item->item.uid==item.uid,"Actor item ownership differs");
+            if(item.bag==0 && item.slot<13)
+                require(actor.equipment_database_quality()[item.slot]==item.quality,
+                        "Equipped database quality differs");
+        }
+        const auto maximum=actor.status().skills.equipment.base.maximum;
+        const auto current=actor.resources();
+        require(maximum.hp && current.hp<=maximum.hp && current.mp<=maximum.mp &&
+                current.sp<=maximum.sp,"Invalid final resource bounds");
+        const auto quick=owner.quick_slots().rows();
+        require(quick.size()==snapshot.quick_slots.size(),"Quick slots count differs");
+        for(std::size_t i=0;i<quick.size();++i) {
+            const auto& a=quick[i];const auto& b=snapshot.quick_slots[i];
+            require(std::tie(a.bar,a.slot,a.bag,a.number)==std::tie(b.bar,b.slot,b.bag,b.number),
+                    "Quick slot differs");
+        }
+        require(scene.forbidden==0,"Actor initialization requested unsupported live scene work");
+    }
+    const auto stats=pool.statistics();
+    require(stats.owned==stats.available && scene.forbidden==0,
+            "Actor destruction retained inventory or requested live work");
+    std::cout<<"actor_fixture=passed equipment/passive/effects/billing initialized"
+             <<" self_packets_observed="<<scene.self_packets
+             <<" (neutral benefits; no zone, no persisted effects or live packet delivery)\n";
 }
 
 // The original procedures may write to the database. No success packet or live
@@ -120,6 +234,9 @@ void run(const Options& options) {
         const auto warning_count = snapshot.warnings.size();
         const auto catalog_count = snapshot.catalogs.size();
         const auto level = core.character.level;
+        if (warning_count != 0 || !position_in_bounds)
+            throw std::runtime_error("Snapshot loaded with unresolved diagnostics");
+        if (options.actor_fixture) verify_actor(std::move(*selected),assets,roster.country);
         selected.reset();
         db.rollback();
         std::cout << "character_selection_loaded=1 replica_restored=1 raw_restore_verified=1 actor_definitions_checked=1 rollback_requested=1"
@@ -145,7 +262,7 @@ int main(int argc, char** argv) {
     std::optional<Options> options;
     try { options = parse(argc, argv); }
     catch (const std::invalid_argument&) {
-        std::cerr << "Usage: ep45-character-check --disposable-sql-test <UserUID> <CharID> <Map.ini> [database-id]\n";
+        std::cerr << "Usage: ep45-character-check --disposable-sql-test|--disposable-actor-test <UserUID> <CharID> <Map.ini> [database-id]\n";
         return 2;
     }
     try { run(*options); return 0; }

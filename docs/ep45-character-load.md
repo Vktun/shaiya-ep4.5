@@ -29,3 +29,15 @@ build/login-compat/ep45-character-check --disposable-sql-test USER_UID CHAR_ID /
 ## 严格恢复诊断与 Actor 前置定义检查
 
 持久化 restore 会根据缓存重新生成 snapshot.items/bank，因此简单比较二者数量不能发现原始 SQL 行在分配、槽位检查或溢出时被丢弃。本轮直接比较保留的原始 Items/Bank 过程行、恢复后快照与 replica（UID、类型、槽位、数量、品质、宝石、craft、make type、时间），核对核心、已学技能、持续效果、活动/完成任务。严格验收仅接受干净测试角色；原版可能合法处理的重复槽位重定位也会被标记为需另行诊断，不改变在线恢复逻辑。增加真实 WorldAssets 加载及库存物品/已学技能定义存在检查，为 ActorLoadPipeline 做前置核查；尚未创建 Actor、执行装备/被动/效果/billing 阶段或入图。授权 fixture 覆盖原始行丢失、物品内容差异、任务缺失。真实 SQL 和授权链接仍待执行。
+
+## 离线 Actor 四阶段初始化
+
+新增显式离线测试模式：
+
+```bash
+build/login-compat/ep45-character-check --disposable-actor-test USER_UID CHAR_ID /path/to/Data/Map.ini 1
+```
+
+优先用上一阶段创建的测试角色，要求已经选定阵营、无公会、无持久化效果。使用真实 WorldAssets、VerticalSessionCharacter、GroundItemPool 和 ActorLoadPipeline 的 equipment/passive/effects/billing 四阶段；显式采用无祝福、billing=0、固定时钟的测试条件。严格核对实际物品池、角色身份、资金、等级、装备数据库品质、资源上限、任务定义及快捷栏，销毁后检查所有分配物品已归还。仅离线测试场景，记录 self 封包但不发送，任何需要真实场景、持续效果 DB 或战斗的操作使测试失败。不是完整在线 Actor 组装，不覆盖有增益/公会角色或实际数值与原版程序的独立对照。
+
+此模式仍可能执行原版加载副作用，仅在授权可丢弃 SQL 库运行；尽力回滚而非承诺只读。授权 CI 仅增加非法参数回归检查；真实 Actor 初始化、SQL 与链接未执行。
