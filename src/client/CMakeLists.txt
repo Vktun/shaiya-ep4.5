@@ -24,5 +24,11 @@ if(BUILD_TESTING)
     add_test(NAME ep45-client-handoff-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_handoff_smoke.py"
         "$<TARGET_FILE:ep45-client-login>" "$<TARGET_FILE:ep45-client-handoff-peer>")
+    foreach(mode IN ITEMS create reject)
+        add_test(NAME ep45-client-${mode}-smoke COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_handoff_smoke.py"
+            "$<TARGET_FILE:ep45-client-login>" "$<TARGET_FILE:ep45-client-handoff-peer>" "${mode}")
+        set_tests_properties(ep45-client-${mode}-smoke PROPERTIES TIMEOUT 45)
+    endforeach()
     set_tests_properties(ep45-client-handoff-smoke PROPERTIES TIMEOUT 45)
 endif()

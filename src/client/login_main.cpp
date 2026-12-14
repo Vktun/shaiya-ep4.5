@@ -130,15 +130,30 @@ void read_password(Password& password){
 }
 int main(int argc,char** argv){
     const std::string_view mode=argc>1?argv[1]:"";
-    const bool roster_mode=mode=="--roster";
-    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&roster_mode))){
-        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID (127.0.0.1 only)\n";
+    const bool create_mode=mode=="--create-test";
+    const bool roster_mode=mode=="--roster"||create_mode;
+    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode))){
+        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only)\n";
         return 2;
     }
     try{
         const auto port=parse_number(argv[2],1,65535);
         const auto world_port=roster_mode?parse_number(argv[3],1,65535):0;
         const auto selected=roster_mode?parse_number(argv[4],0,253):0;
+        CreateCharacter create;
+        std::uint8_t country=2;
+        if(create_mode){
+            country=static_cast<std::uint8_t>(parse_number(argv[5],0,1));
+            create.slot=static_cast<std::uint8_t>(parse_number(argv[6],0,4));
+            create.family=static_cast<std::uint8_t>(parse_number(argv[7],0,3));
+            create.grow=static_cast<std::uint8_t>(parse_number(argv[8],0,3));
+            create.hair=static_cast<std::uint8_t>(parse_number(argv[9],0,255));
+            create.face=static_cast<std::uint8_t>(parse_number(argv[10],0,255));
+            create.size=static_cast<std::uint8_t>(parse_number(argv[11],0,255));
+            create.job=static_cast<std::uint8_t>(parse_number(argv[12],0,5));
+            create.sex=static_cast<std::uint8_t>(parse_number(argv[13],0,1));
+            create.name=argv[14];
+        }
         [[maybe_unused]] Platform platform;
         Connection socket(port);
         auto key=read_advertisement(socket.packet());
@@ -186,7 +201,28 @@ int main(int argc,char** argv){
         Roster roster;
         for(unsigned n=0;n<6;++n){auto packet=world.packet();session->decrypt(packet);roster.receive(packet);}
         if(!roster.complete())throw std::runtime_error("Incomplete roster");
-        std::cout<<"Country="<<unsigned(roster.country())<<" MaxGrow="<<unsigned(roster.max_grow())<<'\n';
+        if(create_mode){
+            // Validate the entire create request before any country write.
+            (void)creation_request(roster,create,country);
+            if(roster.country()!=country){
+                world.send_packet(session->choose_country(roster,country));
+                std::cout<<"Country request sent (no wire acknowledgement).\n";
+            }
+            std::cout<<"Sending one explicit create attempt; committed SQL changes may remain.\n"<<std::flush;
+            world.send_packet(session->create_character(roster,create));
+            auto response=world.packet();session->decrypt(response);
+            const auto code=session->accept_create(response);
+            if(code!=0){
+                std::cerr<<"Create rejected, result="<<unsigned(code)<<"; no retry. Check database state.\n";
+                world.send_packet(session->close_request());world.expect_close();return 1;
+            }
+            auto fresh=Roster::refresh(roster,country);
+            for(unsigned n=0;n<5;++n){auto packet=world.packet();session->decrypt(packet);fresh.receive(packet);}
+            verify_creation(roster,fresh,create);
+            roster=std::move(fresh);
+            std::cout<<"Creation response and refreshed roster verified; reconnect to confirm country and persistence.\n";
+        }
+        std::cout<<(create_mode?"Country (requested/cached)=":"Country=")<<unsigned(roster.country())<<" MaxGrow="<<unsigned(roster.max_grow())<<'\n';
         for(std::size_t i=0;i<roster.slots().size();++i){
             const auto& slot=roster.slots()[i];
             std::cout<<"Slot "<<i;

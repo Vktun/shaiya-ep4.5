@@ -46,11 +46,16 @@ def forward_in(conn, peer):
 def forward_out(conn, peer):
     emit(conn, bytes.fromhex(line(peer)))
 
+mode = sys.argv[3] if len(sys.argv) > 3 else 'roster'
+creation = mode != 'roster'
 with listener() as login, listener() as world:
-    peer = subprocess.Popen([fixture], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    peer = subprocess.Popen([fixture, mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
-    app = subprocess.Popen([client, "--roster", str(login.getsockname()[1]),
-                            str(world.getsockname()[1]), "0"],
+    args = [client, "--create-test" if creation else "--roster", str(login.getsockname()[1]),
+            str(world.getsockname()[1]), "0"]
+    if creation:
+        args += ["0","2","0","1","1","2","3","0","0","FixtureHero"]
+    app = subprocess.Popen(args,
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True)
     try:
@@ -72,15 +77,29 @@ with listener() as login, listener() as world:
             forward_in(conn, peer)
             for _ in range(7):
                 forward_out(conn, peer)
+            if creation:
+                forward_in(conn, peer)  # country
+                forward_in(conn, peer)  # create
+                forward_out(conn, peer)  # result
+                if mode != "reject":
+                    for _ in range(5):
+                        forward_out(conn, peer)
             forward_in(conn, peer)
             assert line(peer) == "CLOSE"
         stdout, stderr = app.communicate(timeout=8)
         _, peer_stderr = peer.communicate(timeout=8)
         assert peer.returncode == 0, peer_stderr
-        assert app.returncode == 0, stderr
-        assert "Slot 2 CharID=73 level=1 map=7" in stdout, stdout
-        assert stdout.count(" empty") == 4
-        assert "Five-slot roster received; world session closed" in stdout
+        if mode == "reject":
+            assert app.returncode == 1, stderr
+            assert "Create rejected" in stderr
+            assert "Creation response and refreshed roster verified" not in stdout
+        else:
+            assert app.returncode == 0, stderr
+            assert "Slot 2 CharID=73 level=1 map=7" in stdout, stdout
+            assert stdout.count(" empty") == 4
+            assert "Five-slot roster received; world session closed" in stdout
+            if creation:
+                assert "Creation response and refreshed roster verified" in stdout
         assert "Fixture123" not in stdout + stderr
     finally:
         for process in (app, peer):

@@ -194,7 +194,7 @@ Bytes WorldExchange::take_claim(){
     stage_=Stage::claiming;return claim;
 }
 void WorldExchange::decrypt(std::span<std::uint8_t> p){
-    demand(stage_==Stage::claiming||stage_==Stage::roster,"World receive outside session");
+    demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested,"World receive outside session");
     inbound_.apply(p);
 }
 void WorldExchange::accept_greeting(View p){
@@ -203,9 +203,66 @@ void WorldExchange::accept_greeting(View p){
     // XOR seed is not used until actual world entry, which is not implemented.
     stage_=Stage::roster;
 }
+Bytes WorldExchange::choose_country(const Roster& roster,std::uint8_t country){
+    demand(stage_==Stage::roster&&!creation_attempted_,"Country request not allowed");
+    auto packet=country_request(roster,country);
+    outbound_.apply(packet);
+    requested_country_=country;stage_=Stage::country_requested;
+    return packet;
+}
+Bytes WorldExchange::create_character(const Roster& roster,const CreateCharacter& request){
+    demand((stage_==Stage::roster||stage_==Stage::country_requested)&&!creation_attempted_,
+           "Only one explicit create attempt is allowed");
+    auto packet=creation_request(roster,request,stage_==Stage::country_requested?requested_country_:roster.country());
+    outbound_.apply(packet);
+    creation_attempted_=true;stage_=Stage::creating;
+    return packet;
+}
+std::uint8_t WorldExchange::accept_create(View p){
+    demand(stage_==Stage::creating&&p.size()==3&&word(p,0)==0x0102,"Invalid create response");
+    stage_=Stage::roster;
+    return p[2];
+}
 Bytes WorldExchange::close_request(){
-    demand(stage_==Stage::roster,"World roster session not established");
+    demand(stage_==Stage::roster||stage_==Stage::country_requested,"World roster session not established");
     Bytes packet{2,0};outbound_.apply(packet);stage_=Stage::closed;return packet;
+}
+Bytes country_request(const Roster& roster,std::uint8_t country){
+    demand(roster.complete()&&country<=1&&
+           std::none_of(roster.slots().begin(),roster.slots().end(),[](const auto& c){return c.id!=0;}),
+           "Country change requires a complete empty test roster");
+    return {9,1,country};
+}
+Bytes creation_request(const Roster& roster,const CreateCharacter& c,std::uint8_t country){
+    demand(roster.complete()&&country<=1&&c.slot<5&&roster.slots()[c.slot].id==0&&
+           c.family<4&&c.job<6&&c.grow<=roster.max_grow(),"Invalid creation request or occupied slot");
+    // Existing EP4 class/race bitsets; server remains authoritative.
+    constexpr std::array<unsigned,4> jobs{0x23,0x1c,0x34,0x0b};
+    demand((jobs[c.family]&(1U<<c.job))!=0,"Invalid family/job combination");
+    demand(c.name.size()>=2&&c.name.size()<=19&&std::all_of(c.name.begin(),c.name.end(),[](unsigned char b){
+        return (b>='A'&&b<='Z')||(b>='a'&&b<='z')||(b>='0'&&b<='9');
+    }),"Test character name must be 2..19 ASCII alphanumeric bytes");
+    Bytes packet(31);
+    packet[0]=2;packet[1]=1;packet[2]=c.slot;packet[3]=c.family;packet[4]=c.grow;
+    packet[5]=c.hair;packet[6]=c.face;packet[7]=c.size;packet[8]=c.job;packet[9]=c.sex;
+    std::copy(c.name.begin(),c.name.end(),packet.begin()+10);
+    return packet;
+}
+Roster Roster::refresh(const Roster& original,std::uint8_t country){
+    demand(original.complete()&&country<=1,"Invalid roster refresh context");
+    Roster next;next.country_received_=true;next.country_=country;next.max_grow_=original.max_grow_;
+    return next;
+}
+void verify_creation(const Roster& before,const Roster& after,const CreateCharacter& request){
+    demand(before.complete()&&after.complete()&&request.slot<5&&before.slots()[request.slot].id==0&&
+           before.max_grow()==after.max_grow(),"Incomplete creation refresh");
+    for(std::size_t i=0;i<5;++i){
+        const auto& c=after.slots()[i];
+        if(i!=request.slot){demand(c==before.slots()[i],"Unrelated character slot changed");continue;}
+        demand(c.id!=0&&c.level==1&&c.name==request.name&&c.family==request.family&&c.grow==request.grow&&
+               c.job==request.job&&c.sex==request.sex&&c.hair==request.hair&&c.face==request.face&&
+               c.size==request.size,"Created character does not match requested identity");
+    }
 }
 void Roster::receive(View p){
     demand(!complete()&&p.size()>=2,"Unexpected roster packet");

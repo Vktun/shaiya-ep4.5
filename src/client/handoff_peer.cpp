@@ -31,7 +31,10 @@ Bytes input(){
 void send(CounterStream& stream,Bytes payload){stream.apply(payload);emit(payload);}
 Bytes receive(CounterStream& stream){auto p=input();stream.apply(p);return p;}
 }
-int main(){
+int main(int argc,char** argv){
+    const bool create=argc==2&&std::string_view(argv[1])=="create";
+    const bool reject_create=argc==2&&std::string_view(argv[1])=="reject";
+    const bool creation=create||reject_create;
     try{
         using Number=std::unique_ptr<BIGNUM,decltype(&BN_clear_free)>;
         std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> generator(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA,nullptr),EVP_PKEY_CTX_free);
@@ -73,12 +76,24 @@ int main(){
         Block game_iv{};std::copy_n(digest.begin(),16,game_iv.begin());
         CounterStream game_read(key,game_iv),game_write(key,game_iv);
         Bytes world(20,0);world[0]=1;world[1]=0xa3;world[3]=2;send(game_write,world);
-        send(game_write,{9,1,1,2});
+        send(game_write,{9,1,static_cast<std::uint8_t>(creation?2:1),2});
+        if(creation){
+            for(unsigned i=0;i<5;++i)send(game_write,{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
+            check(receive(game_read)==Bytes({9,1,0}));
+            Bytes request(31);request[0]=2;request[1]=1;request[2]=2;request[4]=1;
+            request[5]=1;request[6]=2;request[7]=3;
+            std::string name="FixtureHero";std::copy(name.begin(),name.end(),request.begin()+10);
+            check(receive(game_read)==request);
+            send(game_write,{2,1,static_cast<std::uint8_t>(reject_create?1:0)});
+        }
+        if(!reject_create){
         for(unsigned i:{0,1,3,4})send(game_write,{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
         Bytes character(83);character[0]=1;character[1]=1;character[2]=2;character[3]=73;
         character[11]=1;character[20]=7;character[22]=10;character[40]=1;character[48]=3;
         const std::string name="FixtureHero";std::copy(name.begin(),name.end(),character.begin()+56);
+        if(creation){character[14]=1;character[15]=1;character[16]=2;character[17]=3;}
         send(game_write,character);
+        }
         check(receive(game_read)==Bytes({2,0}));
         std::cout<<"CLOSE"<<std::endl;
         return 0;

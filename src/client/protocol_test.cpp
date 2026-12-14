@@ -124,6 +124,29 @@ int main(){
         hero[2]=1;reject([&]{populated.receive(hero);});
         for(auto slot:{0,1,3,4})populated.receive(Bytes{1,1,static_cast<std::uint8_t>(slot),0,0,0,0});
         check(populated.complete());
+        // Creation request/refresh validation (no SQL writes in this fixture).
+        Roster empty;
+        empty.receive(Bytes{9,1,2,2});
+        for(unsigned i=0;i<5;++i)empty.receive(Bytes{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
+        CreateCharacter request;request.slot=2;request.grow=1;request.hair=1;request.face=2;request.size=3;request.name="TestHero";
+        check(country_request(empty,0)==Bytes({9,1,0}));
+        reject([&]{country_request(populated,0);});
+        const auto create=creation_request(empty,request,0);
+        check(create.size()==31&&create[0]==2&&create[1]==1&&create[2]==2&&create[4]==1&&create[5]==1&&create[6]==2&&create[7]==3&&create[10]=='T');
+        reject([&]{creation_request(empty,request,2);});
+        reject([&]{creation_request(populated,request,0);});
+        auto invalid_request=request;invalid_request.job=2;reject([&]{creation_request(empty,invalid_request,0);});
+        invalid_request=request;invalid_request.grow=3;reject([&]{creation_request(empty,invalid_request,0);});
+        invalid_request=request;invalid_request.name="Bad Name";reject([&]{creation_request(empty,invalid_request,0);});
+        auto refreshed=Roster::refresh(empty,0);
+        Bytes new_hero(83);new_hero[0]=1;new_hero[1]=1;new_hero[2]=2;new_hero[3]=74;
+        new_hero[11]=1;new_hero[14]=1;new_hero[15]=1;new_hero[16]=2;new_hero[17]=3;
+        std::copy(request.name.begin(),request.name.end(),new_hero.begin()+56);
+        refreshed.receive(new_hero);
+        reject([&]{verify_creation(empty,refreshed,request);});
+        for(unsigned i:{0,1,3,4})refreshed.receive(Bytes{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
+        verify_creation(empty,refreshed,request);
+        invalid_request=request;invalid_request.name="OtherHero";reject([&]{verify_creation(empty,refreshed,invalid_request);});
         std::cout<<"Client framing, RSA, AES, handoff rejection and full roster parsing passed.\n";
         return 0;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

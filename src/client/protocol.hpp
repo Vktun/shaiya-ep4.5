@@ -35,6 +35,8 @@ struct LoginReply {
     std::uint32_t uid;
 };
 struct WorldExchange;
+class Roster;
+struct CreateCharacter;
 class LoginExchange {
 public:
     explicit LoginExchange(const PublicKey& server);
@@ -65,6 +67,9 @@ struct WorldExchange {
     Bytes take_claim();
     void decrypt(std::span<std::uint8_t> message);
     void accept_greeting(View payload);
+    Bytes choose_country(const Roster& roster,std::uint8_t country);
+    Bytes create_character(const Roster& roster,const CreateCharacter& request);
+    std::uint8_t accept_create(View payload);
     Bytes close_request();
 private:
     friend class LoginExchange;
@@ -72,8 +77,10 @@ private:
     CounterStream outbound_,inbound_;
     std::uint32_t uid_;
     Block token_;
-    enum class Stage { initial, claiming, roster, closed };
+    enum class Stage { initial, claiming, roster, country_requested, creating, closed };
     Stage stage_=Stage::initial;
+    std::uint8_t requested_country_=2;
+    bool creation_attempted_=false;
 };
 struct Character {
     std::uint32_t id=0,created=0;
@@ -84,9 +91,15 @@ struct Character {
     std::array<std::uint8_t,6> cloak{};
     std::string name;
     bool pending_delete=false,rename=false;
+    bool operator==(const Character&) const = default;
+};
+struct CreateCharacter {
+    std::uint8_t slot=0,family=0,grow=0,hair=0,face=0,size=0,job=0,sex=0;
+    std::string name;
 };
 class Roster {
 public:
+    static Roster refresh(const Roster& original,std::uint8_t country);
     void receive(View payload);
     bool complete() const noexcept;
     std::uint8_t country() const {return country_;}
@@ -98,6 +111,9 @@ private:
     std::array<bool,5> seen_{};
     std::array<Character,5> slots_{};
 };
+Bytes country_request(const Roster&,std::uint8_t country);
+Bytes creation_request(const Roster&,const CreateCharacter&,std::uint8_t effective_country);
+void verify_creation(const Roster& before,const Roster& after,const CreateCharacter& request);
 LoginReply read_login_reply(View payload);
 struct Realm {
     std::uint8_t id,status;
