@@ -34,3 +34,10 @@ ep45-client-decode.exe data.sah data.saf 3dc-obj Character/Human/example.3DC > p
 ``
 
 路径均为示例。OBJ 仅供几何检查，不输出骨骼动画、材质或伪造纹理引用。合成 fixture 覆盖三个布局、三角面索引、错误版本/权重、截断及原始几何导出。不修改原版资源，未进行 GPU 绘制。
+
+## Direct3D 11 离屏诊断预览（Windows）
+
+```powershell
+ep45-client-preview.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/example.dds > preview.ppm
+``
+显式指定网格布局和实际 DDS 路径，不猜测材质匹配。通过 Direct3D 11 WARP 软件设备、顶点/索引缓冲、RGBA8 纹理上传、HLSL 顶点与像素着色器、深度缓冲、DrawIndexed 与 staging 回读生成 128×128 RGB PPM。必须使用二进制重定向（cmd.exe/PowerShell 7.4+）且写入新文件。仅诊断 XY 正交投影，临时归一化坐标、不修改源数据；不支持真实游戏相机、骨骼蒙皮、透明混合、灯光、材质、窗口或交互。Windows CI 合成三角形验证纹理颜色、背景及覆盖面积，若 Runner WARP 不可用应报告失败，不伪造渲染成功。真实 EP4.5 文件未提供，不能声称原版模型已成功显示。

@@ -1,0 +1,38 @@
+"""Windows WARP render readback: synthetic triangle and red DDS texture."""
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+
+exe = pathlib.Path(sys.argv[1]).resolve(strict=True)
+def u32(v): return struct.pack("<I", v)
+def name(s):
+    b=s.encode("ascii")+b"\0"
+    return u32(len(b))+b
+mesh=name("fixture.dds")+u32(3)+b"".join(
+    struct.pack("<8f",x,y,0,0,0,1,0,0) for x,y in [(-1,-1),(1,-1),(0,1)]
+)+u32(1)+struct.pack("<3H",0,1,2)
+dds=bytearray(128);dds[:4]=b"DDS "
+for k,v in {4:124,8:0x1007,12:1,16:1,76:32,80:0x41,88:32,92:0xff0000,96:0xff00,
+            100:0xff,104:0xff000000,108:0x1000}.items():
+    struct.pack_into("<I",dds,k,v)
+texture=bytes(dds)+bytes([0,0,255,255])
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp);sah=root/"data.sah";saf=root/"data.saf"
+    saf.write_bytes(mesh+texture)
+    rec=lambda p,o,n:name(p)+struct.pack("<QII",o,n,0)
+    sah.write_bytes(b"SAH"+u32(0)+u32(2)+b"\0"*40+name("")+u32(2)+
+        rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+u32(0)+b"\0"*8)
+    result=subprocess.run([str(exe),str(sah),str(saf),"3do","triangle.3do","fixture.dds"],
+                          capture_output=True,timeout=25)
+    assert result.returncode==0,result.stderr
+    header=b"P6\n128 128\n255\n"
+    assert result.stdout.startswith(header)
+    rgb=result.stdout[len(header):]
+    assert len(rgb)==128*128*3
+    def pixel(x,y): return rgb[(y*128+x)*3:(y*128+x)*3+3]
+    assert pixel(64,64)==b"\xff\x00\x00"
+    assert pixel(0,0)==b"\0"*3
+    assert sum(rgb[i:i+3]==b"\xff\x00\x00" for i in range(0,len(rgb),3))>3000
+    print("Direct3D11 WARP indexed triangle, texture upload, shader draw and readback passed.")
