@@ -64,3 +64,7 @@ ep45-client-viewer.exe data.sah data.saf wld World/0.wld Terrain/Detail/example.
 ep45-client-preview.exe data.sah data.saf wld-region World/0.wld Terrain/Detail/example.dds 0 0 256 256 > region.ppm
 ``
 参数为起始格点 X/Z 与区域格数 X/Z，范围1..512且不得越过地图边界。每128格分块，最多16块；各块保留相同的世界坐标、边缘法线和全局UV，所有块使用统一包围盒、相机及深度缓冲，帧开始只清屏一次。窗口初始为倾斜俯视，R恢复该视角，鼠标拖动及滚轮可旋转缩放。当前每块各自上传同一DDS，故多块模式限制解码纹理4MiB；这是诊断资源预算，不是原版限制。仅显式单张DDS、区域预览，不支持整个8192地图一次绘制、原版地表混合、建筑、碰撞或网络实体。新增跨块边缘/投影与 WARP 四象限回读、实际窗口多块绘制测试（合成数据），真实资源尚未验收。
+
+## SMOD / WLD 场景物体前缀
+
+按固定 Parsec MIT 版本 Smod、SmodMesh、SmodVertex、WldObjectInstance 核对布局：SMOD 保留中心、半径、视图/碰撞包围盒、36字节纹理顶点和独立12字节碰撞顶点，三角索引均为16位。WLD 在 FLD 地形之后解析 layout 名和 Building/Shape/Tree/Grass/两类 VAni/Dungeon 七组资源及40字节实例，保留原始位置、forward/up 和资产索引；其余段不解析。命令 `ep45-client-decode SAH SAF smod-info PATH` 与 `wld-objects PATH`。诊断放置采用正交 forward/up 基，未确认原版矩阵语义；拒绝非正交、退化基和非法索引。真实原版素材与碰撞行为尚未验证。

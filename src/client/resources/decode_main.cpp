@@ -3,6 +3,7 @@
 #include "sdata.hpp"
 #include "mesh.hpp"
 #include "terrain.hpp"
+#include "static_world.hpp"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -12,7 +13,7 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info PATH\n";return 2;}
+    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-objects|smod-info PATH\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);auto data=a.read(argv[4]);std::string_view command=argv[3];
         if(command=="wld-info"){
