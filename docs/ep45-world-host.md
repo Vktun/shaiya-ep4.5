@@ -1,0 +1,5 @@
+# 统一 WorldHost 组装阶段
+
+prepare_world_host 将 WorldResources 接到真实 SessionOwner / WorldRoot：同一 WorldUsers、ActorLoadRules、Experience、GroundItemPool、角色选择 replica pools、原版 UID/creation rules、SQL roster/commands，安装 ZoneSelector、MovementBinding、transfer directory、retained quest zone disconnect 与实际 save preparation。ActorLoadOptions 强制实际共享 pool；死亡元数据由调用者提供原版 inherited allocation values，Actor 自己初始化 deadline。角色进入权限复用 configure_initial_admission；拒绝重复 runtime owner。MobPool、init、zone objects 和 schedule 共用真实目录及 RNG；Root 继续使用原版 phases。返回未启动 PreparedWorldHost，不自动开 socket 或发布 realm。SQL load_world_base 可能初始化本地缺失基准，不是只读检查。HostOwners 通过 alias 保留资源和 world users 到 SessionOwner 销毁；调用者必须遵守已有 LiveWorldShutdown 的释放顺序，不能在 shutdown 时保留额外 root/owner alias。
+
+当前仍需要实际部署填充 WorldHostInputs（真实 social/guild/scene、mob AI/skill/retention、NPC、quest、日志、DB dispatcher、移动与复活、frame provider、原版 inherited metadata 与种子）。禁止使用空 callback 或 fake success。此工厂尚未连接 main 的 isolated roster probe，不声称完整启动或在线。未运行授权 C++ 构建、SQL 或客户端联调；前一资源启动独立 CI #99 已通过。仍阻塞于装备证据和 Actor triple damage ledger 写入桥。下一步优先提供实际启动 provider 及可验证的启动/停止流程，不能把 PreparedWorldHost 的存在视为游戏可玩。
