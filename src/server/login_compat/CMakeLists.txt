@@ -35,7 +35,7 @@ target_link_libraries(ep45-login-probe PRIVATE ep45-map-bootstrap)
 add_executable(ep45-map-check map_check_main.cpp)
 target_link_libraries(ep45-map-check PRIVATE ep45-map-bootstrap)
 
-add_executable(ep45-character-check character_check_main.cpp)
+add_executable(ep45-character-check character_check_main.cpp character_restore_check.cpp)
 target_link_libraries(ep45-character-check PRIVATE ep45-map-bootstrap eternity_game eternity_storage)
 target_compile_options(ep45-character-check PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -72,3 +72,6 @@ target_link_libraries(ep45-world-handoff-smoke PRIVATE ep45-auth eternity_login 
 add_executable(ep45-creation-check creation_check_main.cpp)
 target_link_libraries(ep45-creation-check PRIVATE ep45-map-bootstrap eternity_game eternity_storage)
 target_compile_options(ep45-creation-check PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(ep45-character-restore-check-test character_restore_check_test.cpp character_restore_check.cpp)
+target_link_libraries(ep45-character-restore-check-test PRIVATE eternity_game eternity_storage)

@@ -25,3 +25,7 @@ build/login-compat/ep45-character-check --disposable-sql-test USER_UID CHAR_ID /
 使用现有 VerticalSelectionSqlLoader、VerticalOwnedSelection 和 roster_world_serialized_factory，把异步快照与 replica 绑定到真实世界会话所有者；必须让 world executor、持久化资源、池、会话和 transport lease 在断线和保存 drain 前继续存活。ActorLoadPipeline 的装备/被动/效果/billing 顺序以及 WorldAdmission 的实际 zone 注册需要真实场景与服务，不使用空实现。当前隔离 roster 服务仍不启用进入地图。
 
 授权参考链接工作流新增 character-check 编译及无效参数测试；真实 SQL 加载与客户端入图未完成。
+
+## 严格恢复诊断与 Actor 前置定义检查
+
+持久化 restore 会根据缓存重新生成 snapshot.items/bank，因此简单比较二者数量不能发现原始 SQL 行在分配、槽位检查或溢出时被丢弃。本轮直接比较保留的原始 Items/Bank 过程行、恢复后快照与 replica（UID、类型、槽位、数量、品质、宝石、craft、make type、时间），核对核心、已学技能、持续效果、活动/完成任务。严格验收仅接受干净测试角色；原版可能合法处理的重复槽位重定位也会被标记为需另行诊断，不改变在线恢复逻辑。增加真实 WorldAssets 加载及库存物品/已学技能定义存在检查，为 ActorLoadPipeline 做前置核查；尚未创建 Actor、执行装备/被动/效果/billing 阶段或入图。授权 fixture 覆盖原始行丢失、物品内容差异、任务缺失。真实 SQL 和授权链接仍待执行。
