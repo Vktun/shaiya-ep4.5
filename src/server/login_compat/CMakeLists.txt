@@ -33,3 +33,7 @@ target_compile_options(ep45-map-bootstrap PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ep45-login-probe PRIVATE ep45-map-bootstrap)
 add_executable(ep45-map-check map_check_main.cpp)
 target_link_libraries(ep45-map-check PRIVATE ep45-map-bootstrap)
+
+add_executable(ep45-character-check character_check_main.cpp)
+target_link_libraries(ep45-character-check PRIVATE ep45-map-bootstrap eternity_game eternity_storage)
+target_compile_options(ep45-character-check PRIVATE -Wall -Wextra -Wpedantic)

@@ -21,7 +21,7 @@ jobs:
       - run: git submodule update --init -- references/core/Eternity
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev libsqlite3-dev
       - run: cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check --parallel 2
+      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check --parallel 2
       - name: Reject unsafe or incomplete startup arguments
         run: |
           set +e
@@ -31,3 +31,6 @@ jobs:
 
       - name: Synthetic map template checks
         run: python3 tests/test_map_check.py build/login-compat/ep45-map-check -v
+
+      - name: Character check argument rejection
+        run: python3 tests/test_character_check_cli.py build/login-compat/ep45-character-check -v

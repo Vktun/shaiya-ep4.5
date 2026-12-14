@@ -22,6 +22,7 @@ bash scripts/build-ep45.sh
 - [登录兼容与 SQL 身份校验](docs/ep45-login-compat.md)
 - [隔离角色选择入口](docs/ep45-roster.md)
 - [地图环境预初始化](docs/ep45-world-bootstrap.md)
+- [完整角色加载检查](docs/ep45-character-load.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
