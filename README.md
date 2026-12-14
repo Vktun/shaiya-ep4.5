@@ -20,6 +20,7 @@ bash scripts/build-ep45.sh
 - [资源及数据库预检](docs/ep45-resource-preflight.md)
 - [新账号认证](docs/ep45-auth.md)
 - [登录兼容与 SQL 身份校验](docs/ep45-login-compat.md)
+- [隔离角色选择入口](docs/ep45-roster.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)

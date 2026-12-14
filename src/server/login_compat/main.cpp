@@ -1,18 +1,27 @@
 #include "identity_gate.hpp"
 #include "login_limiter.hpp"
+#include "launch_options.hpp"
 #include "eternity/net/login_server.hpp"
+#include "eternity/net/world_server.hpp"
+#include "eternity/session/registry.hpp"
+#include "eternity/game/world_assets.hpp"
+#include "eternity/game/map_config.hpp"
 #include "eternity/storage/sql_server.hpp"
 #include <asio.hpp>
 #include <array>
-#include <charconv>
 #include <csignal>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
+namespace game = eternity::game;
+namespace net = eternity::net;
+namespace session = eternity::session;
 using eternity::storage::Parameter;
 using eternity::storage::SqlServer;
 using eternity::storage::SqlServerConfig;
@@ -27,59 +36,113 @@ bool matches(const SqlServerConfig& config, std::int32_t uid, std::string_view u
     const auto& row = rows[0].rows[0];
     return row[0] && row[1] && *row[0] == std::to_string(uid) && *row[1] == username;
 }
-std::uint16_t port(std::string_view input) {
-    unsigned value = 0;
-    const auto r = std::from_chars(input.data(), input.data() + input.size(), value);
-    if (r.ec != std::errc{} || r.ptr != input.data() + input.size() || value > 65535)
-        throw std::invalid_argument("Port must be between 0 and 65535");
-    return static_cast<std::uint16_t>(value);
+
+// Owns the asset catalog for the entire roster server lifetime. This mode uses
+// existing character commands; it does not create a live world or zone owner.
+class RosterEndpoint {
+public:
+    RosterEndpoint(asio::io_context& io, std::shared_ptr<session::Registry> sessions,
+                   const SqlServerConfig& config, const ep45::auth::LaunchOptions& launch) {
+        if (!std::filesystem::is_regular_file(launch.map_ini))
+            throw std::runtime_error("Missing original Map.ini");
+        SqlServer database(config);
+        assets_ = game::WorldAssets::load(database, launch.map_ini);
+        auto starts = game::read_start_positions(launch.map_ini);
+        auto rules = std::make_shared<game::CreationRules>(
+            game::CreationRules::load(assets_->definitions, std::move(starts)));
+        const auto base = game::load_world_base(database);
+        auto ids = std::make_shared<game::ItemIds>(0);
+        auto commands = std::make_shared<game::CharacterCommands>(
+            config, game::CharacterCommandOptions{launch.database_id, base, "PS_GameData"},
+            rules, ids);
+        net::WorldServerOptions options;
+        options.address = "127.0.0.1";
+        options.port = 30810;
+        options.realm = 0;
+        options.maximum_connections = 16;
+        options.database_workers = 2;
+        server_ = std::make_unique<net::WorldServer>(
+            io, options, sessions,
+            [config, base, id = launch.database_id](const session::LoginSession& account) {
+                SqlServer db(config);
+                return game::Characters(db, id, base).load(account.user_id);
+            },
+            [commands](const session::LoginSession& account, game::CharacterRoster& roster,
+                       const net::Packet& packet) {
+                return commands->execute(account.user_id, account.username, roster, packet);
+            });
+    }
+    net::WorldServer& server() { return *server_; }
+private:
+    std::shared_ptr<game::WorldAssets> assets_;
+    std::unique_ptr<net::WorldServer> server_;
+};
 }
-}
+
 int main(int argc, char** argv) {
+    ep45::auth::LaunchOptions launch;
     try {
-        if (argc < 3 || argc > 4 || std::string_view(argv[1]) != "--isolated-test") {
-            std::cerr << "Usage: ep45-login-probe --isolated-test <accounts.sqlite> [port]\n";
-            return 2;
-        }
+        std::vector<std::string_view> args;
+        for (int i=1; i<argc; ++i) args.emplace_back(argv[i]);
+        launch = ep45::auth::parse_launch_options(args);
+    } catch (const std::invalid_argument&) {
+        std::cerr << "Usage: ep45-login-probe --isolated-test <accounts.sqlite> [port]\n"
+                  << "       ep45-login-probe --isolated-roster <accounts.sqlite> <Map.ini> [database-id]\n";
+        return 2;
+    }
+    try {
         const auto config = SqlServerConfig::from_environment();
-        // Check schema and connectivity before accepting a client.
+        if (config.server != "127.0.0.1" && config.server != "localhost")
+            throw std::runtime_error("Only a local isolated SQL server is allowed");
         SqlServer sql(config);
         (void)sql.query("SELECT TOP (0) UserUID, UserID FROM PS_UserData.dbo.Users_Master;");
-        ep45::auth::AccountStore store(argv[2]);
-        if (!std::filesystem::is_regular_file(argv[2]))
+        if (!std::filesystem::is_regular_file(launch.accounts))
             throw std::runtime_error("Initialize the local credential store first");
-        auto gate = std::make_shared<const ep45::auth::IdentityGate>(std::move(store),
+        auto gate = std::make_shared<const ep45::auth::IdentityGate>(
+            ep45::auth::AccountStore(launch.accounts),
             [config](std::int32_t uid, std::string_view name) { return matches(config, uid, name); });
         auto limiter = std::make_shared<ep45::auth::LoginLimiter>();
         asio::io_context io;
-        eternity::net::LoginServerOptions options;
-        options.address = "127.0.0.1";
-        options.port = argc == 4 ? port(argv[3]) : 30800;
-        options.maximum_connections = 16;
-        options.database_workers = 2;
-        // This probe cannot transfer a session to a live world.
-        options.realms = {{0, 2, 0, 16, "EP4.5 Test"}};
-        eternity::net::LoginServer server(io, options,
+        auto sessions = std::make_shared<session::Registry>();
+        net::LoginServerOptions login;
+        login.address = "127.0.0.1";
+        login.port = launch.login_port;
+        login.maximum_connections = 16;
+        login.database_workers = 2;
+        login.realms = {{0, 2, 0, 16, "EP4.5 Test"}};
+        auto realms = std::make_shared<eternity::auth::RealmDirectory>(login.realms);
+        std::unique_ptr<RosterEndpoint> roster;
+        if (launch.mode == ep45::auth::LaunchOptions::Mode::roster) {
+            roster = std::make_unique<RosterEndpoint>(io, sessions, config, launch);
+        }
+        net::LoginServer server(io, login,
             [gate, limiter](const eternity::auth::Credentials& credentials, std::uint64_t session_id,
-                   const std::string& ip) -> eternity::auth::LoginResult {
+                           const std::string& ip) -> eternity::auth::LoginResult {
                 try {
                     if (!limiter->admit(credentials.username, ip)) return {-3, 0};
                 } catch (...) { return {-3, 0}; }
                 const auto result = gate->authenticate(credentials.username, credentials.password, session_id);
                 return {result.status, result.user_uid};
-            });
+            }, sessions, realms);
         asio::signal_set signals(io, SIGINT, SIGTERM);
-        signals.async_wait([&server](const asio::error_code& error, int) {
-            if (!error) server.stop();
+        signals.async_wait([&server, &roster, realms](const asio::error_code& error, int) {
+            if (error) return;
+            realms->replace({{0, 2, 0, 16, "EP4.5 Test"}});
+            server.stop();
+            if (roster) roster->server().stop();
         });
+        if (roster) {
+            roster->server().start();
+            realms->replace({{0, 0, 0, 16, "EP4.5 Test"}});
+        }
         server.start();
-        std::cout << "EP4.5 isolated login probe on 127.0.0.1:" << server.port()
-                  << " (realm offline; no world service)" << std::endl;
+        std::cout << "EP4.5 isolated login on 127.0.0.1:" << server.port()
+                  << (roster ? " (roster endpoint 127.0.0.1:30810; gameplay unavailable)"
+                             : " (realm offline)") << std::endl;
         io.run();
         return 0;
     } catch (...) {
-        // SQL exceptions may contain environment-specific details; avoid dumping them.
-        std::cerr << "Login probe failed. Check local account store and isolated SQL configuration.\n";
+        std::cerr << "Isolated EP4.5 startup failed. Check local SQL, credentials, assets and ports.\n";
         return 1;
     }
 }

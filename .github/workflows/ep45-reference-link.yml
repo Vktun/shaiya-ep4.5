@@ -1,0 +1,30 @@
+name: EP4.5 authorized reference link
+on:
+  workflow_dispatch:
+    inputs:
+      authorized_reference:
+        description: I confirm permission to build and use the pinned reference and its included files
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  link:
+    if: inputs.authorized_reference == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git submodule update --init -- references/core/Eternity
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev libsqlite3-dev
+      - run: cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
+      - run: cmake --build build/login-compat --target ep45-login-probe --parallel 2
+      - name: Reject unsafe or incomplete startup arguments
+        run: |
+          set +e
+          build/login-compat/ep45-login-probe --isolated-roster missing.sqlite
+          rc=$?
+          test "$rc" -eq 2

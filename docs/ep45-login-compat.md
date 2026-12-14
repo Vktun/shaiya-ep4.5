@@ -30,3 +30,7 @@ build/login-compat/ep45-login-probe --isolated-test .local/accounts.sqlite
 运行 database/inspect-account-schema.sql 获取字段、默认值、索引、约束和触发器元数据。核对原版 UserUID 分配、账号状态、角色创建依赖之后才能实现事务式创建，不能凭空补造 Users_Master 记录。新账号启停以本地认证库为准；尚未整合原版 SQL 状态、封禁、在线会话吊销、密码重置。仅隔离测试，禁止公开部署。
 
 认证回调现已接入[单进程登录限流](ep45-auth-limits.md)，新增模块测试待 CI；尚非生产安全方案。
+
+## 角色选择模式
+
+新增 [--isolated-roster](ep45-roster.md) 模式可在授权及真实隔离 SQL 环境下组装共享会话及角色选择服务；默认离线探针保持不变。限流独立 CI 已通过，角色选择入口尚待链接与真实客户端验证。
