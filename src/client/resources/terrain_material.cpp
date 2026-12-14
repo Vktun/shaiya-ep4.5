@@ -55,9 +55,14 @@ Texture bake_terrain_material(const Terrain& terrain,TerrainPatch region,const L
             const std::array<std::uint8_t,4> ids{terrain.texture_index(x0,z0),terrain.texture_index(x1,z0),
                                                 terrain.texture_index(x0,z1),terrain.texture_index(x1,z1)};
             std::array<double,4> accum{};
+            // Reuse samples for repeated corner IDs without changing the
+            // order of weighted accumulation (preserves rounding behavior).
+            std::array<const std::uint8_t*,4> pixels{};
             for(unsigned i=0;i<4;++i){
-                const auto* pixel=sample(load(ids[i]),2*x,2*z);
-                for(unsigned c=0;c<4;++c)accum[c]+=weights[i]*pixel[c];
+                for(unsigned j=0;j<i;++j)
+                    if(ids[j]==ids[i]){pixels[i]=pixels[j];break;}
+                if(!pixels[i])pixels[i]=sample(load(ids[i]),2*x,2*z);
+                for(unsigned c=0;c<4;++c)accum[c]+=weights[i]*pixels[i][c];
             }
             const auto offset=(std::size_t(pz)*result.width+px)*4;
             for(unsigned c=0;c<4;++c)result.rgba[offset+c]=static_cast<std::uint8_t>(std::clamp(std::lround(accum[c]),0L,255L));
