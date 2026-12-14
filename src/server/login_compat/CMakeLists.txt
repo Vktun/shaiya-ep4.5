@@ -178,3 +178,19 @@ target_link_libraries(ep45-reference-vertical_combat_weapon_wear-test PRIVATE et
 
 add_executable(ep45-bag-move-replica-test bag_move_replica_test.cpp)
 target_link_libraries(ep45-bag-move-replica-test PRIVATE ep45-live-world)
+
+add_executable(ep45-reference-user_skill_runtime_cost-test "${REFERENCE}/tests/user_skill_runtime_cost_unit.cpp")
+target_include_directories(ep45-reference-user_skill_runtime_cost-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-user_skill_runtime_cost-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-user_skill_runtime_ready-test "${REFERENCE}/tests/user_skill_runtime_ready_unit.cpp")
+target_include_directories(ep45-reference-user_skill_runtime_ready-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-user_skill_runtime_ready-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-user_skill_runtime_attack-test "${REFERENCE}/tests/user_skill_runtime_attack_unit.cpp")
+target_include_directories(ep45-reference-user_skill_runtime_attack-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-user_skill_runtime_attack-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-vertical_combat_range-test "${REFERENCE}/tests/vertical_combat_range_unit.cpp")
+target_include_directories(ep45-reference-vertical_combat_range-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-vertical_combat_range-test PRIVATE eternity_game)

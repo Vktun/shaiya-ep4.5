@@ -59,3 +59,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 ## 技能学习与 DB-agent 一致性绑定
 
 新增 learn_retained_skill 供实际 gameplay dispatcher 调用，进入授权 whole-archive 链接。复用 UserSkillRuntime::learn，固定同一 session/Actor/zone、可变 PlayerCore 和现有 save binding，持有同一递归保存 mutex。检查 live learned slot / ID / level / skill points 与 CharacterReplica 一致，原版 0801 发往现有 binding.apply；在原版成功通知之前检查实际副本内容，防止 allocation failure 被 applied 掩盖。仍需实际学习请求分发、真实 passive/log/clock provider、正确 live core owner。原版分配失败扣点不退等行为不被替换；出现状态不一致直接报错，不能盲目重试或假称保存成功。新增四组固定上游 learn/persist/use/weapon wear oracle 验收目标。授权编译、实际调用与 SQL 重登未执行。
+
+## 技能释放资格、距离及广播绑定
+
+本轮 RetainedSkillCastServices 组合固定 Eternity 9388749 的 VerticalCombatCastEligibilityServices / VerticalCombatViewSkillServices，保持本仓库 canonical weapon/shield 检查作为唯一 eligibility 前缀。原版资源检查、准备及冷却顺序不改；范围、消耗、效果分派及施法广播交给上游同一 runtime/range/view 的现有服务，不重复执行 eligibility。SkillCombatOwners.use 要求此 concrete 类型，checked_skills 检查实际 graph 的 runtime/range/view 与 Actor/WorldAssets/pool；actions 由真实 provider 提供并通过 shared_ptr 保留，构造时上游检查 runtime identity。此处不声称 actions 内部所有借用均已验证，实际 hit/slot/party/record/log/effect provider 与 item-option owner 仍须组装并存活；不自动生成学习或释放请求 opcode。授权验收新增 cost、ready、attack、range 四组固定上游 oracle，编译 static_assert 检查 concrete 类型。未执行授权构建或真实客户端验收。

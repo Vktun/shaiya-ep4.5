@@ -103,12 +103,13 @@ private:
 static_assert(!std::is_abstract_v<Hits>);
 static_assert(!std::is_abstract_v<Normal>);
 static_assert(!std::is_abstract_v<Scheduler>);
+static_assert(!std::is_abstract_v<RetainedSkillCastServices>);
 
 SkillCombatOwners checked_skills(const CombatRuntimeInputs& p,const SkillCombatInputs& args){
     auto owners=p.bind_skills(args);
     if(!owners.lifetime||!owners.use||!owners.item_options)
         throw std::logic_error("Missing actual skill and item-option owners");
-    if(!owners.use->matches(args.runtime.actor(),*args.assets,*args.inventory_pool))
+    if(!owners.use->matches_graph(args))
         throw std::logic_error("Foreign skill eligibility owners");
     return owners;
 }

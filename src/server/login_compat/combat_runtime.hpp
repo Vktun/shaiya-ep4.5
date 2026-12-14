@@ -8,6 +8,7 @@
 #include "eternity/game/user_priority_area.hpp"
 #include "eternity/game/vertical_world_session.hpp"
 #include "eternity/game/user_skill_runtime_equipment.hpp"
+#include "eternity/game/vertical_combat_skill_view.hpp"
 #include <algorithm>
 #include "eternity/game/mob_drops_delivery.hpp"
 #include "eternity/game/item_ids.hpp"
@@ -90,9 +91,66 @@ struct SkillCombatInputs {
     const std::shared_ptr<const game::WorldAssets>& assets;
     const std::shared_ptr<game::GroundItemPool>& inventory_pool;
 };
+// Complete the retained eligibility adapter by forwarding the action/range/
+// cast ports to the pinned upstream composition. Keep our stricter canonical
+// equipment borrow; do not call the delegate's eligibility a second time.
+// The action owner borrows this poll's actual hit/view/targeting graph.
+class RetainedSkillCastServices final:public RetainedSkillEligibilityServices {
+public:
+    RetainedSkillCastServices(const SkillCombatInputs& args,
+        std::shared_ptr<game::VerticalCombatViewSkillServices> actions)
+        :RetainedSkillEligibilityServices(args.runtime.actor(),args.assets,args.inventory_pool),
+         runtime_(args.runtime),range_(args.range),view_(args.view),
+         actions_(require_actions(std::move(actions))),
+         delegate_(runtime_,*actions_,range_,view_) {}
+    bool matches_graph(const SkillCombatInputs& args) const noexcept {
+        return args.assets&&args.inventory_pool&&
+            matches(args.runtime.actor(),*args.assets,*args.inventory_pool)&&
+            &runtime_==&args.runtime&& &range_==&args.range&& &view_==&args.view&&
+            actions_->bound_to_runtime(runtime_);
+    }
+    void user_effect(game::UserSkillAction action,game::Actor& actor,game::Actor* target,
+                     const game::UserSkillDefinition& def) override {
+        delegate_.user_effect(action,actor,target,def);
+    }
+    void mob_effect(game::UserSkillAction action,game::Actor& actor,game::MobRuntime* target,
+                    const game::UserSkillDefinition& def) override {
+        delegate_.mob_effect(action,actor,target,def);
+    }
+    void spend(game::Actor& actor,std::uint16_t sp,std::uint16_t mp) override {
+        delegate_.spend(actor,sp,mp);
+    }
+    std::uint32_t tick_ms() override {return delegate_.tick_ms();}
+    bool in_user_range(game::Actor& actor,game::Actor& target,std::uint8_t extra) override {
+        return delegate_.in_user_range(actor,target,extra);
+    }
+    bool in_mob_range(game::Actor& actor,game::MobRuntime& target,std::uint8_t extra) override {
+        return delegate_.in_mob_range(actor,target,extra);
+    }
+    void cast_user(game::Actor& actor,game::Actor& target,const game::UserSkillDefinition& def,
+                   const eternity::net::Packet& packet) override {
+        delegate_.cast_user(actor,target,def,packet);
+    }
+    void cast_mob(game::Actor& actor,game::MobRuntime& target,const game::UserSkillDefinition& def,
+                  const eternity::net::Packet& packet) override {
+        delegate_.cast_mob(actor,target,def,packet);
+    }
+private:
+    static std::shared_ptr<game::VerticalCombatViewSkillServices> require_actions(
+        std::shared_ptr<game::VerticalCombatViewSkillServices> actions) {
+        if(!actions)throw std::invalid_argument("Missing retained skill actions");
+        return actions;
+    }
+    game::UserSkillRuntime& runtime_;
+    game::VerticalCombatRange& range_;
+    game::VerticalCombatView& view_;
+    std::shared_ptr<game::VerticalCombatViewSkillServices> actions_;
+    game::VerticalCombatCastEligibilityServices delegate_;
+};
+
 struct SkillCombatOwners {
     std::shared_ptr<void> lifetime;
-    std::shared_ptr<RetainedSkillEligibilityServices> use;
+    std::shared_ptr<RetainedSkillCastServices> use;
     std::shared_ptr<game::VerticalCombatItemOptionWorld> item_options;
 };
 
