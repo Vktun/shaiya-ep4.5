@@ -10,7 +10,8 @@ namespace ep45::client::render {
 void check(HRESULT,const char*);
 class MeshDraw {
 public:
-    MeshDraw(ID3D11Device*,const resources::Mesh&,const resources::Texture&);
+    MeshDraw(ID3D11Device*,const resources::Mesh&,const resources::Texture&,ID3D11ShaderResourceView* shared_texture=nullptr);
+    ID3D11ShaderResourceView* texture_view() const noexcept {return srv_.Get();}
     void draw(ID3D11DeviceContext*,ID3D11RenderTargetView*,ID3D11DepthStencilView*,
               UINT width,UINT height,std::span<const ProjectedVertex> vertices,bool clear=true);
 private:
