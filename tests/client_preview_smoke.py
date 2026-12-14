@@ -23,10 +23,14 @@ with tempfile.TemporaryDirectory() as tmp:
     terrain=b"FLD\0"+u32(4)+struct.pack("<9h",0,100,200,300,400,500,600,700,800)+b"\xff"*9+u32(0)
     grid=131
     region=b"FLD\0"+u32(260)+b"\0\0"*(grid*grid)+b"\xff"*(grid*grid)+u32(0)
-    saf.write_bytes(mesh+texture+terrain+region)
+    # A 2048x1024 RGBA DDS exceeds the old 4 MiB multi-patch budget.
+    large_dds=bytearray(dds)
+    struct.pack_into("<II",large_dds,12,1024,2048)
+    large_texture=bytes(large_dds)+bytes([0,0,255,255])*(2048*1024)
+    saf.write_bytes(mesh+texture+terrain+region+large_texture)
     rec=lambda p,o,n:name(p)+struct.pack("<QII",o,n,0)
-    sah.write_bytes(b"SAH"+u32(0)+u32(4)+b"\0"*40+name("")+u32(4)+
-        rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+rec("field.wld",len(mesh)+len(texture),len(terrain))+rec("region.wld",len(mesh)+len(texture)+len(terrain),len(region))+u32(0)+b"\0"*8)
+    sah.write_bytes(b"SAH"+u32(0)+u32(5)+b"\0"*40+name("")+u32(5)+
+        rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+rec("field.wld",len(mesh)+len(texture),len(terrain))+rec("region.wld",len(mesh)+len(texture)+len(terrain),len(region))+rec("large.dds",len(mesh)+len(texture)+len(terrain)+len(region),len(large_texture))+u32(0)+b"\0"*8)
     viewer=len(sys.argv)>2 and sys.argv[2]=="viewer"
     args=[str(exe),str(sah),str(saf),"3do","triangle.3do","fixture.dds"]
     if viewer: args.append("--smoke")
@@ -35,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result.returncode==0,result.stderr
     if viewer:
         assert b"Viewer presented 2 frames" in result.stdout,result.stdout
-        result=subprocess.run([str(exe),str(sah),str(saf),"wld","region.wld","fixture.dds","0","0","130","130","--smoke"],capture_output=True,timeout=25)
+        result=subprocess.run([str(exe),str(sah),str(saf),"wld","region.wld","large.dds","0","0","130","130","--smoke"],capture_output=True,timeout=25)
         assert result.returncode==0,result.stderr
         assert b"Viewer presented 2 frames" in result.stdout and b"patches=4" in result.stdout,result.stdout
         print("Win32 model and multi-patch terrain viewer smoke passed.")
@@ -58,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert pixel(64,64)==b"\xff\x00\x00" and pixel(0,0)==b"\0"*3
     assert sum(rgb[i:i+3]==b"\xff\x00\x00" for i in range(0,len(rgb),3))>8000
     print("Direct3D11 WARP FLD terrain patch preview passed.")
-    result=subprocess.run([str(exe),str(sah),str(saf),"wld-region","region.wld","fixture.dds","0","0","130","130"],capture_output=True,timeout=25)
+    result=subprocess.run([str(exe),str(sah),str(saf),"wld-region","region.wld","large.dds","0","0","130","130"],capture_output=True,timeout=25)
     assert result.returncode==0,result.stderr
     assert result.stdout.startswith(header)
     rgb=result.stdout[len(header):]

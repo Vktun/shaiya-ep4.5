@@ -27,16 +27,25 @@ ComPtr<ID3DBlob> compile(const char* entry,const char* profile){
 }
 
 }
-MeshDraw::MeshDraw(ID3D11Device* device,const resources::Mesh& mesh,const resources::Texture& texture)
+MeshDraw::MeshDraw(ID3D11Device* device,const resources::Mesh& mesh,const resources::Texture& texture,ID3D11ShaderResourceView* shared_texture)
     :vertices_(mesh.vertices.size()),indices_(mesh.indices.size()){
     if(!device||!vertices_||!indices_||vertices_>65536||indices_>3000000)
         throw std::invalid_argument("Invalid mesh draw input");
+    if(shared_texture){
+        ComPtr<ID3D11Device> owner;shared_texture->GetDevice(&owner);
+        if(owner.Get()!=device)throw std::invalid_argument("Shared texture belongs to another device");
+        srv_=shared_texture;
+    }else{
+    if(!texture.width||!texture.height||texture.width>16384||texture.height>16384||
+       texture.rgba.size()!=static_cast<std::uint64_t>(texture.width)*texture.height*4)
+        throw std::invalid_argument("Invalid RGBA texture dimensions");
     D3D11_TEXTURE2D_DESC texdesc{};texdesc.Width=texture.width;texdesc.Height=texture.height;texdesc.Usage=D3D11_USAGE_IMMUTABLE;
     texdesc.MipLevels=1;texdesc.ArraySize=1;texdesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;texdesc.SampleDesc.Count=1;
     texdesc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA pixels{};pixels.pSysMem=texture.rgba.data();pixels.SysMemPitch=texture.width*4;
     ComPtr<ID3D11Texture2D> diffuse;check(device->CreateTexture2D(&texdesc,&pixels,&diffuse),"Upload DDS top mip");
     check(device->CreateShaderResourceView(diffuse.Get(),nullptr,&srv_),"Create texture view");
+    }
     D3D11_SAMPLER_DESC sd{};sd.Filter=D3D11_FILTER_MIN_MAG_MIP_POINT;
     sd.AddressU=sd.AddressV=sd.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;sd.MaxAnisotropy=1;
     sd.ComparisonFunc=D3D11_COMPARISON_NEVER;sd.MaxLOD=D3D11_FLOAT32_MAX;
