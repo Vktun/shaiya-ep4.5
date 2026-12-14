@@ -10,5 +10,6 @@ struct Texture {
     std::vector<std::uint8_t> rgba; // top mip, row-major RGBA8
 };
 Texture decode_dds(std::span<const std::uint8_t>);
+Texture decode_tga(std::span<const std::uint8_t>);
 const char* format_name(TextureFormat) noexcept;
 }
