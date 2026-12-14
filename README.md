@@ -39,3 +39,5 @@ bash scripts/build-ep45.sh
 - [正式源码目录说明](src/README.md)
 
 参考源码与主工程分离，使用固定版本 Git submodule，不代表已经集成、编译或验证兼容。原版客户端、服务端二进制、数据库备份及美术资源应自行合法取得，不提交未经授权的文件或凭据。其他版本参考仅在需要时检出。
+
+- [角色保存与重登一致性验收](docs/ep45-persistence-verification.md)

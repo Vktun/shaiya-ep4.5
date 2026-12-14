@@ -6,11 +6,15 @@ on:
     paths:
       - 'scripts/preflight_ep45.py'
       - 'tests/test_preflight_ep45.py'
+      - 'scripts/verify_character_persistence.py'
+      - 'tests/test_character_persistence.py'
       - '.github/workflows/ep45-tooling.yml'
   pull_request:
     paths:
       - 'scripts/preflight_ep45.py'
       - 'tests/test_preflight_ep45.py'
+      - 'scripts/verify_character_persistence.py'
+      - 'tests/test_character_persistence.py'
       - '.github/workflows/ep45-tooling.yml'
 permissions:
   contents: read
@@ -23,3 +27,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p 'test_preflight_ep45.py' -v
+
+      - name: Character persistence comparison tests
+        run: python3 -m unittest discover -s tests -p test_character_persistence.py -v
