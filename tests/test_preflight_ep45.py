@@ -45,6 +45,12 @@ class PreflightTests(unittest.TestCase):
         self.assertTrue(any("case differs" in e for e in result["errors"]))
         self.assertTrue(any("svmap" in e for e in result["errors"]))
 
+    def test_named_map_alias_and_guild_config(self):
+        (self.data / "Map/1.svmap").rename(self.data / "Map/shared.svmap")
+        self.assertEqual(self.run_check()["status"], "layout_passed_only")
+        (self.data / "GuildHouse.ini").unlink()
+        self.assertEqual(self.run_check()["status"], "layout_failed")
+
     def test_symlink_is_rejected(self):
         (self.client / "link").symlink_to(self.backups / "PS_GameData")
         result = self.run_check()

@@ -8,7 +8,7 @@ import re
 import sys
 
 DATABASES = ("PS_GameDefs", "PS_GameData", "PS_UserData")
-DATA_FILES = ("Map.ini", "NpcQuest.SData", "Obelisk.ini", "ItemEnchant.ini", "KillStatus.SData")
+DATA_FILES = ("Map.ini", "NpcQuest.SData", "Obelisk.ini", "ItemEnchant.ini", "KillStatus.SData", "GuildHouse.ini")
 
 def digest(path):
     h = hashlib.sha256()
@@ -59,9 +59,9 @@ def check(backups, data, client, hashes=False):
     for name in DATA_FILES:
         require("server_data", name)
     maps = [p for p, entry in groups["server_data"].items()
-            if re.fullmatch(r"Map/\d+\.svmap", p) and entry["bytes"] > 0]
+            if re.fullmatch(r"Map/[^/]+\.svmap", p) and entry["bytes"] > 0]
     if not maps:
-        errors.append("server_data: expected non-empty Map/<id>.svmap files")
+        errors.append("server_data: expected non-empty Map/*.svmap files")
     executables = [p for p, entry in groups["client"].items()
                    if "/" not in p and p.casefold() == "game.exe" and entry["bytes"] > 0]
     if len(executables) != 1:

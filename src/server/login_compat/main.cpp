@@ -1,6 +1,7 @@
 #include "identity_gate.hpp"
 #include "login_limiter.hpp"
 #include "launch_options.hpp"
+#include "map_bootstrap.hpp"
 #include "eternity/net/login_server.hpp"
 #include "eternity/net/world_server.hpp"
 #include "eternity/session/registry.hpp"
@@ -45,8 +46,10 @@ public:
                    const SqlServerConfig& config, const ep45::auth::LaunchOptions& launch) {
         if (!std::filesystem::is_regular_file(launch.map_ini))
             throw std::runtime_error("Missing original Map.ini");
+        (void)ep45::world::checked_map_configuration(launch.map_ini);
         SqlServer database(config);
         assets_ = game::WorldAssets::load(database, launch.map_ini);
+        (void)ep45::world::prepare_map_environments(assets_->maps, std::cout);
         auto starts = game::read_start_positions(launch.map_ini);
         auto rules = std::make_shared<game::CreationRules>(
             game::CreationRules::load(assets_->definitions, std::move(starts)));

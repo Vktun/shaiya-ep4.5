@@ -1,0 +1,47 @@
+"""Synthetic map-layout smoke tests for the optional authorized reference build."""
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+BINARY = pathlib.Path(sys.argv.pop(1)).resolve()
+
+class MapCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name)
+        self.maps = self.root / "Map"
+        self.maps.mkdir()
+        self.ini = self.root / "Map.ini"
+        # 81x81 zeroed tile bitmap, followed by seven empty object sections.
+        self.map_bytes = struct.pack("<i", 81) + bytes((81*81+7)//8) + struct.pack("<7i", *([0]*7))
+        (self.maps / "shared.svmap").write_bytes(self.map_bytes)
+
+    def invoke(self, text):
+        self.ini.write_text(text, encoding="ascii")
+        return subprocess.run([str(BINARY), str(self.ini)], capture_output=True, text=True, timeout=10)
+
+    def test_alias_and_instance_template(self):
+        r = self.invoke("[BASE]\nMapCount=2\n[SET_ZONE_0]\nMapName=shared.svmap\n[SET_ZONE_1]\nMapName=shared.svmap\nCreateType=S\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("map_templates=2 primary=1 instance_definitions=1", r.stdout)
+
+    def test_missing_and_empty_configuration(self):
+        self.assertNotEqual(self.invoke("[BASE]\nMapCount=0\n").returncode, 0)
+        self.assertNotEqual(self.invoke("[BASE]\nMapCount=1\n").returncode, 0)
+
+    def test_external_file(self):
+        (self.root / "outside.svmap").write_bytes(self.map_bytes)
+        self.assertNotEqual(self.invoke("[BASE]\nMapCount=1\n[SET_ZONE_0]\nMapName=../outside.svmap\n").returncode, 0)
+        (self.maps / "external.svmap").symlink_to(self.root / "outside.svmap")
+        self.assertNotEqual(self.invoke("[BASE]\nMapCount=1\n[SET_ZONE_0]\nMapName=external.svmap\n").returncode, 0)
+
+    def test_truncated_map(self):
+        (self.maps / "shared.svmap").write_bytes(b"\x01")
+        self.assertNotEqual(self.invoke("[BASE]\nMapCount=1\n[SET_ZONE_0]\nMapName=shared.svmap\n").returncode, 0)
+
+if __name__ == "__main__":
+    unittest.main()

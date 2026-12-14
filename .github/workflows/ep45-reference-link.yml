@@ -21,10 +21,13 @@ jobs:
       - run: git submodule update --init -- references/core/Eternity
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev libsqlite3-dev
       - run: cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-      - run: cmake --build build/login-compat --target ep45-login-probe --parallel 2
+      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check --parallel 2
       - name: Reject unsafe or incomplete startup arguments
         run: |
           set +e
           build/login-compat/ep45-login-probe --isolated-roster missing.sqlite
           rc=$?
           test "$rc" -eq 2
+
+      - name: Synthetic map template checks
+        run: python3 tests/test_map_check.py build/login-compat/ep45-map-check -v
