@@ -11,5 +11,11 @@ if(BUILD_TESTING)
         add_test(NAME ${test_file}
             COMMAND "${Python3_EXECUTABLE}" -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests" -p "${test_file}" -v)
+        set_tests_properties(${test_file} PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     endforeach()
+    add_test(NAME ep45-account-cli-smoke
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/account_cli_smoke.py"
+        "$<TARGET_FILE:ep45-account>")
+    set_tests_properties(ep45-account-cli-smoke PROPERTIES TIMEOUT 30)
 endif()
