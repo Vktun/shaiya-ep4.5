@@ -235,7 +235,8 @@ Bytes country_request(const Roster& roster,std::uint8_t country){
 }
 Bytes creation_request(const Roster& roster,const CreateCharacter& c,std::uint8_t country){
     demand(roster.complete()&&country<=1&&c.slot<5&&roster.slots()[c.slot].id==0&&
-           c.family<4&&c.job<6&&c.grow<=roster.max_grow(),"Invalid creation request or occupied slot");
+           c.family<4&&c.job<6&&c.sex<=1&&c.grow<=roster.max_grow(),"Invalid creation request or occupied slot");
+    if(country!=roster.country()) (void)country_request(roster,country);
     // Existing EP4 class/race bitsets; server remains authoritative.
     constexpr std::array<unsigned,4> jobs{0x23,0x1c,0x34,0x0b};
     demand((jobs[c.family]&(1U<<c.job))!=0,"Invalid family/job combination");
@@ -259,10 +260,19 @@ void verify_creation(const Roster& before,const Roster& after,const CreateCharac
     for(std::size_t i=0;i<5;++i){
         const auto& c=after.slots()[i];
         if(i!=request.slot){demand(c==before.slots()[i],"Unrelated character slot changed");continue;}
-        demand(c.id!=0&&c.level==1&&c.name==request.name&&c.family==request.family&&c.grow==request.grow&&
+        demand(c.id!=0&&c.level==1&&!c.pending_delete&&!c.rename&&c.name==request.name&&c.family==request.family&&c.grow==request.grow&&
                c.job==request.job&&c.sex==request.sex&&c.hair==request.hair&&c.face==request.face&&
                c.size==request.size,"Created character does not match requested identity");
     }
+}
+void verify_created_roster(const Roster& roster,std::uint8_t country,std::uint8_t slot,
+                           std::uint32_t character_id,std::string_view name){
+    demand(roster.complete()&&country<=1&&slot<5&&character_id>0&&character_id<=0x7fffffffU&&
+           !name.empty()&&name.size()<=19,"Invalid fresh roster verification context");
+    demand(roster.country()==country,"Persisted country differs from requested country");
+    const auto& c=roster.slots()[slot];
+    demand(c.id==character_id&&c.name==name&&c.level==1&&!c.pending_delete&&!c.rename,
+           "Fresh roster character differs from expected creation");
 }
 void Roster::receive(View p){
     demand(!complete()&&p.size()>=2,"Unexpected roster packet");

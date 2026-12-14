@@ -35,6 +35,7 @@ int main(int argc,char** argv){
     const bool create=argc==2&&std::string_view(argv[1])=="create";
     const bool reject_create=argc==2&&std::string_view(argv[1])=="reject";
     const bool creation=create||reject_create;
+    const bool verify_mismatch=argc==2&&std::string_view(argv[1])=="verify-mismatch";
     try{
         using Number=std::unique_ptr<BIGNUM,decltype(&BN_clear_free)>;
         std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> generator(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA,nullptr),EVP_PKEY_CTX_free);
@@ -76,7 +77,7 @@ int main(int argc,char** argv){
         Block game_iv{};std::copy_n(digest.begin(),16,game_iv.begin());
         CounterStream game_read(key,game_iv),game_write(key,game_iv);
         Bytes world(20,0);world[0]=1;world[1]=0xa3;world[3]=2;send(game_write,world);
-        send(game_write,{9,1,static_cast<std::uint8_t>(creation?2:1),2});
+        send(game_write,{9,1,static_cast<std::uint8_t>(creation?2:verify_mismatch?0:1),2});
         if(creation){
             for(unsigned i=0;i<5;++i)send(game_write,{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
             check(receive(game_read)==Bytes({9,1,0}));
@@ -94,6 +95,7 @@ int main(int argc,char** argv){
         if(creation){character[14]=1;character[15]=1;character[16]=2;character[17]=3;}
         send(game_write,character);
         }
+        if(verify_mismatch)return 0;
         check(receive(game_read)==Bytes({2,0}));
         std::cout<<"CLOSE"<<std::endl;
         return 0;

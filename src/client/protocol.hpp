@@ -114,6 +114,9 @@ private:
 Bytes country_request(const Roster&,std::uint8_t country);
 Bytes creation_request(const Roster&,const CreateCharacter&,std::uint8_t effective_country);
 void verify_creation(const Roster& before,const Roster& after,const CreateCharacter& request);
+// Read-only fresh-login check for a just-created, not yet played test character.
+void verify_created_roster(const Roster&,std::uint8_t country,std::uint8_t slot,
+                           std::uint32_t character_id,std::string_view name);
 LoginReply read_login_reply(View payload);
 struct Realm {
     std::uint8_t id,status;

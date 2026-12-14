@@ -146,6 +146,12 @@ int main(){
         reject([&]{verify_creation(empty,refreshed,request);});
         for(unsigned i:{0,1,3,4})refreshed.receive(Bytes{1,1,static_cast<std::uint8_t>(i),0,0,0,0});
         verify_creation(empty,refreshed,request);
+        verify_created_roster(refreshed,0,2,74,"TestHero");
+        reject([&]{verify_created_roster(refreshed,1,2,74,"TestHero");});
+        reject([&]{verify_created_roster(refreshed,0,2,75,"TestHero");});
+        reject([&]{verify_created_roster(refreshed,0,3,74,"TestHero");});
+        reject([&]{verify_created_roster(refreshed,0,2,74,"WrongHero");});
+        invalid_request=request;invalid_request.sex=2;reject([&]{creation_request(empty,invalid_request,0);});
         invalid_request=request;invalid_request.name="OtherHero";reject([&]{verify_creation(empty,refreshed,invalid_request);});
         std::cout<<"Client framing, RSA, AES, handoff rejection and full roster parsing passed.\n";
         return 0;

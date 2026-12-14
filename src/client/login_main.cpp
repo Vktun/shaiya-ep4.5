@@ -131,9 +131,10 @@ void read_password(Password& password){
 int main(int argc,char** argv){
     const std::string_view mode=argc>1?argv[1]:"";
     const bool create_mode=mode=="--create-test";
-    const bool roster_mode=mode=="--roster"||create_mode;
-    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode))){
-        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only)\n";
+    const bool verify_mode=mode=="--verify-created";
+    const bool roster_mode=mode=="--roster"||create_mode||verify_mode;
+    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode)||(argc==10&&verify_mode))){
+        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only) | --verify-created LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT UID CHAR_ID NAME\n";
         return 2;
     }
     try{
@@ -154,6 +155,18 @@ int main(int argc,char** argv){
             create.sex=static_cast<std::uint8_t>(parse_number(argv[13],0,1));
             create.name=argv[14];
         }
+        std::uint32_t expected_uid=0,expected_id=0;
+        std::uint8_t expected_slot=0;
+        std::string_view expected_name;
+        if(verify_mode){
+            country=static_cast<std::uint8_t>(parse_number(argv[5],0,1));
+            expected_slot=static_cast<std::uint8_t>(parse_number(argv[6],0,4));
+            expected_uid=parse_number(argv[7],1,2147483647);
+            expected_id=parse_number(argv[8],1,2147483647);
+            expected_name=argv[9];
+            if(expected_name.size()<2||expected_name.size()>19)
+                throw std::invalid_argument("Invalid expected character name");
+        }
         [[maybe_unused]] Platform platform;
         Connection socket(port);
         auto key=read_advertisement(socket.packet());
@@ -172,6 +185,7 @@ int main(int argc,char** argv){
         OPENSSL_cleanse(reply.data(),reply.size());
         std::cout<<"Login result="<<unsigned(result.result)<<" UID="<<result.uid<<'\n';
         if(result.result!=0)return 1;
+        if(verify_mode&&result.uid!=expected_uid)throw std::runtime_error("Authenticated UID differs from expected creation account");
         // Current local server advertises exactly one list packet.
         auto list=socket.packet();exchange.decrypt(list);
         const auto realms=read_realm_list(list);
@@ -222,6 +236,9 @@ int main(int argc,char** argv){
             roster=std::move(fresh);
             std::cout<<"Creation response and refreshed roster verified; reconnect to confirm country and persistence.\n";
         }
+        if(verify_mode){
+            verify_created_roster(roster,country,expected_slot,expected_id,expected_name);
+        }
         std::cout<<(create_mode?"Country (requested/cached)=":"Country=")<<unsigned(roster.country())<<" MaxGrow="<<unsigned(roster.max_grow())<<'\n';
         for(std::size_t i=0;i<roster.slots().size();++i){
             const auto& slot=roster.slots()[i];
@@ -232,6 +249,7 @@ int main(int argc,char** argv){
         }
         world.send_packet(session->close_request());world.expect_close();
         std::cout<<"Five-slot roster received; world session closed. No map entry.\n";
+        if(verify_mode)std::cout<<"Fresh login roster identity and country verified (no create request).\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }

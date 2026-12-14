@@ -24,7 +24,7 @@ if(BUILD_TESTING)
     add_test(NAME ep45-client-handoff-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_handoff_smoke.py"
         "$<TARGET_FILE:ep45-client-login>" "$<TARGET_FILE:ep45-client-handoff-peer>")
-    foreach(mode IN ITEMS create reject)
+    foreach(mode IN ITEMS create reject verify verify-mismatch)
         add_test(NAME ep45-client-${mode}-smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_handoff_smoke.py"
             "$<TARGET_FILE:ep45-client-login>" "$<TARGET_FILE:ep45-client-handoff-peer>" "${mode}")
