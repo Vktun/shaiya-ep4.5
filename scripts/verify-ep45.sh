@@ -13,6 +13,7 @@ case "${1:-independent}" in
         cmake -S . -B build/independent -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
         cmake --build build/independent --parallel "$JOBS"
         ctest --test-dir build/independent --output-on-failure --no-tests=error
+        python3 tests/test_capture_equipment_evidence.py
         ;;
     --authorized-reference)
         [[ $# -eq 1 ]] || exit 2
