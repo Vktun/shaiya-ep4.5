@@ -52,3 +52,7 @@ ep45-client-preview.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/
 ep45-client-viewer.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/example.dds
 ``
 左键拖动旋转、滚轮缩放、R 复位、Esc 退出；窗口大小变化重建交换链目标及深度缓冲，最小化时不绘制。复用离屏 MeshDraw，使用 WARP 软件设备、原始模型和纹理；相机为诊断正交投影，非原版游戏相机，不改变源文件。新增 --smoke 执行真实窗口两次 Present、相机和 resize；原有离屏像素测试继续验证共享 GPU 通路，跨平台相机测试验证宽高比及输入。CI 尚待执行；未提供真实授权素材，非完整游戏窗口，不含灯光、动画、场景连接或 UI。
+
+## FLD 地形块 D3D11 WARP 预览
+
+`ep45-client-preview.exe data.sah data.saf wld World/0.wld Terrain/Detail/example.dds 0 0 64 64 > terrain.ppm`。最后四个参数为格点起始 X/Z、格数 X/Z（1..255）；格点间距2，16位索引可覆盖最多65536顶点。通过真实 WLD 高度段生成三角网格，参考邻域计算单位法线，跨块共享同一世界坐标与全局归一化 UV。预览是 XZ 俯视、显式单张 DDS，不是原版多层纹理混合、碰撞或三角面规则，尚无游戏窗口。只写新 PPM 文件，路径为示例。CPU 测试覆盖边界、接缝、法线、最大索引；Windows WARP fixture 使用合成 WLD 与 DDS 验证实际绘制及像素回读。真实 EP4.5 素材尚待提供。

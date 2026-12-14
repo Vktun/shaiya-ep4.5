@@ -20,10 +20,11 @@ for k,v in {4:124,8:0x1007,12:1,16:1,76:32,80:0x41,88:32,92:0xff0000,96:0xff00,
 texture=bytes(dds)+bytes([0,0,255,255])
 with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp);sah=root/"data.sah";saf=root/"data.saf"
-    saf.write_bytes(mesh+texture)
+    terrain=b"FLD\0"+u32(4)+struct.pack("<9h",0,100,200,300,400,500,600,700,800)+b"\xff"*9+u32(0)
+    saf.write_bytes(mesh+texture+terrain)
     rec=lambda p,o,n:name(p)+struct.pack("<QII",o,n,0)
-    sah.write_bytes(b"SAH"+u32(0)+u32(2)+b"\0"*40+name("")+u32(2)+
-        rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+u32(0)+b"\0"*8)
+    sah.write_bytes(b"SAH"+u32(0)+u32(3)+b"\0"*40+name("")+u32(3)+
+        rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+rec("field.wld",len(mesh)+len(texture),len(terrain))+u32(0)+b"\0"*8)
     viewer=len(sys.argv)>2 and sys.argv[2]=="viewer"
     args=[str(exe),str(sah),str(saf),"3do","triangle.3do","fixture.dds"]
     if viewer: args.append("--smoke")
@@ -43,3 +44,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert pixel(0,0)==b"\0"*3
     assert sum(rgb[i:i+3]==b"\xff\x00\x00" for i in range(0,len(rgb),3))>3000
     print("Direct3D11 WARP indexed triangle, texture upload, shader draw and readback passed.")
+    result=subprocess.run([str(exe),str(sah),str(saf),"wld","field.wld","fixture.dds","0","0","2","2"],
+                          capture_output=True,timeout=25)
+    assert result.returncode==0,result.stderr
+    assert result.stdout.startswith(header)
+    rgb=result.stdout[len(header):]
+    assert len(rgb)==128*128*3
+    assert pixel(64,64)==b"\xff\x00\x00" and pixel(0,0)==b"\0"*3
+    assert sum(rgb[i:i+3]==b"\xff\x00\x00" for i in range(0,len(rgb),3))>8000
+    print("Direct3D11 WARP FLD terrain patch preview passed.")

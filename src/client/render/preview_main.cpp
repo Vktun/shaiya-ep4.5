@@ -10,6 +10,8 @@
 #include "mesh.hpp"
 #include "texture.hpp"
 #include "mesh_draw.hpp"
+#include "terrain_mesh.hpp"
+#include <charconv>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -23,27 +25,28 @@ namespace {
 constexpr UINT width=128,height=128;
 using ep45::client::render::check;
 using Vertex=ep45::client::render::ProjectedVertex;
-std::vector<Vertex> fit(const Mesh& mesh){
+std::vector<Vertex> fit(const Mesh& mesh,bool terrain){
     if(mesh.vertices.empty()||mesh.indices.empty())throw std::runtime_error("Empty mesh");
     std::array<double,3> lo{},hi{};
     for(unsigned j=0;j<3;++j)lo[j]=hi[j]=mesh.vertices.front().position[j];
     for(const auto& v:mesh.vertices)for(unsigned j=0;j<3;++j){
         lo[j]=std::min(lo[j],double(v.position[j]));hi[j]=std::max(hi[j],double(v.position[j]));
     }
-    const double extent=std::max(hi[0]-lo[0],hi[1]-lo[1]);
-    if(extent<=0)throw std::runtime_error("Mesh has no XY projection");
+    const unsigned vertical=terrain?2:1,depth=terrain?1:2;
+    const double extent=std::max(hi[0]-lo[0],hi[vertical]-lo[vertical]);
+    if(extent<=0)throw std::runtime_error("Mesh has no diagnostic projection");
     std::vector<Vertex> result;result.reserve(mesh.vertices.size());
     for(const auto& v:mesh.vertices){
-        // Fit an orthographic XY diagnostic view, no source vertex mutation.
+        // Fit an orthographic XY mesh or XZ terrain diagnostic view, no source vertex mutation.
         const auto x=(v.position[0]-(lo[0]+hi[0])/2)*1.6/extent;
-        const auto y=(v.position[1]-(lo[1]+hi[1])/2)*1.6/extent;
-        const auto z=hi[2]>lo[2]?0.1+0.8*(v.position[2]-lo[2])/(hi[2]-lo[2]):0.5;
+        const auto y=(v.position[vertical]-(lo[vertical]+hi[vertical])/2)*1.6/extent;
+        const auto z=hi[depth]>lo[depth]?0.1+0.8*(v.position[depth]-lo[depth])/(hi[depth]-lo[depth]):0.5;
         result.push_back({float(x),float(y),float(z),v.uv[0],v.uv[1]});
     }
     return result;
 }
-std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture){
-    const auto vertices=fit(mesh);
+std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture,bool terrain){
+    const auto vertices=fit(mesh,terrain);
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
     D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0,actual{};
     // WARP is deterministic software Direct3D; no physical GPU or display needed.
@@ -71,15 +74,25 @@ std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture){
 }
 }
 int main(int argc,char** argv){
-    if(argc!=6){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH (PPM to stdout)\n";return 2;}
+    if(argc!=6&&argc!=10){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH | wld WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z (PPM to stdout)\n";return 2;}
     try{
         const std::string_view type=argv[3];
-        if(type!="3do"&&type!="3dc"&&type!="cape")throw std::runtime_error("Invalid mesh layout");
+        const bool terrain=type=="wld";
+        if((terrain&&argc!=10)||(!terrain&&(argc!=6||(type!="3do"&&type!="3dc"&&type!="cape"))))throw std::runtime_error("Invalid preview layout or arguments");
         const auto layout=type=="3do"?MeshLayout::object_3do:type=="3dc"?MeshLayout::skeletal_3dc:MeshLayout::cape_3dc;
         Archive archive(argv[1],argv[2]);
-        const auto mesh=decode_mesh(archive.read(argv[4]),layout);
+        Mesh mesh;
+        if(terrain){
+            auto number=[](std::string_view s){
+                std::uint32_t n=0;const auto r=std::from_chars(s.data(),s.data()+s.size(),n);
+                if(r.ec!=std::errc{}||r.ptr!=s.data()+s.size())throw std::invalid_argument("Invalid terrain patch option");
+                return n;
+            };
+            const TerrainPatch patch{number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])};
+            mesh=make_terrain_mesh(Terrain::decode(archive.read(argv[4])),patch);
+        }else mesh=decode_mesh(archive.read(argv[4]),layout);
         const auto texture=decode_dds(archive.read(argv[5]));
-        const auto image=render(mesh,texture);
+        const auto image=render(mesh,texture,terrain);
         if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw std::runtime_error("Cannot configure binary output");
         std::cout<<"P6\n"<<width<<' '<<height<<"\n255\n";
         std::cout.write(reinterpret_cast<const char*>(image.data()),static_cast<std::streamsize>(image.size()));
