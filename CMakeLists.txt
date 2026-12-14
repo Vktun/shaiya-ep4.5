@@ -8,7 +8,7 @@ add_subdirectory(src/server/runtime)
 add_subdirectory(src/client)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    foreach(test_file IN ITEMS test_preflight_ep45.py test_character_persistence.py test_sql_contract.py test_bind_test_account.py test_launch_local.py)
+    foreach(test_file IN ITEMS test_preflight_ep45.py test_original_client.py test_character_persistence.py test_sql_contract.py test_bind_test_account.py test_launch_local.py)
         add_test(NAME ${test_file}
             COMMAND "${Python3_EXECUTABLE}" -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests" -p "${test_file}" -v)

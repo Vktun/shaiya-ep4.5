@@ -18,6 +18,8 @@ bash scripts/verify-ep45.sh independent
 
 ## 客户端
 
+优先执行 [原版客户端验收入口](docs/ep45-original-client-check.md)，使用合法版本匹配的原版客户端完成在线闭环。自主客户端仅用于兼容及诊断。
+
 自主 C++20 客户端登录通信核心已开始开发；当前仅本机联调程序，尚非完整 Game.exe。见 [客户端构建及兼容说明](docs/ep45-client.md)。
 
 ## 工程导航
