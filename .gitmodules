@@ -1,0 +1,63 @@
+[submodule "references/core/Eternity"]
+	path = references/core/Eternity
+	url = https://github.com/Spelunkern/Eternity.git
+
+[submodule "references/core/Teos"]
+	path = references/core/Teos
+	url = https://github.com/ShaiyaTeos/Teos.git
+
+[submodule "references/core/Shaiya-Core"]
+	path = references/core/Shaiya-Core
+	url = https://github.com/Spelunkern/Shaiya-Core.git
+
+[submodule "references/client/shaiya-client-decomp"]
+	path = references/client/shaiya-client-decomp
+	url = https://github.com/cupsocino/shaiya-client-decomp.git
+
+[submodule "references/client/shaiya-client"]
+	path = references/client/shaiya-client
+	url = https://github.com/EricDutra/shaiya-client.git
+
+[submodule "references/tools/Parsec"]
+	path = references/tools/Parsec
+	url = https://github.com/matigramirez/Parsec.git
+
+[submodule "references/tools/shStudio"]
+	path = references/tools/shStudio
+	url = https://github.com/1ly4337/shStudio.git
+
+[submodule "references/tools/shaiya-updater"]
+	path = references/tools/shaiya-updater
+	url = https://github.com/kurtekat/shaiya-updater.git
+
+[submodule "references/server/Rapture"]
+	path = references/server/Rapture
+	url = https://github.com/mrjxyz/Rapture.git
+
+[submodule "references/server/Imgeneus"]
+	path = references/server/Imgeneus
+	url = https://github.com/aosyatnik/Imgeneus.git
+
+[submodule "references/server/Eden"]
+	path = references/server/Eden
+	url = https://github.com/tristonplummer/Eden.git
+
+[submodule "references/server/ShaiyaGenesis"]
+	path = references/server/ShaiyaGenesis
+	url = https://github.com/Drakkus/ShaiyaGenesis.git
+
+[submodule "references/other/Shaiya-GX"]
+	path = references/other/Shaiya-GX
+	url = https://github.com/Spelunkern/Shaiya-GX.git
+
+[submodule "references/other/shaiya-episode-5"]
+	path = references/other/shaiya-episode-5
+	url = https://github.com/kurtekat/shaiya-episode-5.git
+
+[submodule "references/other/shaiya-episode-6"]
+	path = references/other/shaiya-episode-6
+	url = https://github.com/kurtekat/shaiya-episode-6.git
+
+[submodule "references/other/shaiya-essentials"]
+	path = references/other/shaiya-essentials
+	url = https://github.com/Spelunkern/shaiya-essentials.git
