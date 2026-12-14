@@ -18,26 +18,29 @@ def dds(bgra):
 def tga(bgr):
     a=bytearray(18);a[2]=2;struct.pack_into("<HH",a,12,1,1);a[16]=24;a[17]=0x20
     return bytes(a)+bytes(bgr)
-def field(sentinel=False,bad_tile=False):
-    grid=9
+def field(sentinel=False,bad_tile=False,grid=9):
     indices=bytearray([255]*(grid*grid))
     if not sentinel:
         indices[0]=indices[8]=0
-        indices[72]=indices[80]=1
+        indices[8*grid]=indices[8*grid+8]=1
+        if grid>9:
+            indices[grid-1]=0
+            indices[8*grid+grid-1]=1
+            indices[(grid-1)*grid]=indices[(grid-1)*grid+8]=indices[grid*grid-1]=0
     layers=fixed("RED.TGA")+struct.pack("<f",0 if bad_tile else 16)+fixed("")
     layers+=fixed("blue.tga")+struct.pack("<f",16)+fixed("")
-    return (b"FLD\0"+u32(16)+b"\0"*(2*grid*grid)+indices+u32(2)+layers
+    return (b"FLD\0"+u32((grid-1)*2)+b"\0"*(2*grid*grid)+indices+u32(2)+layers
             +fixed("")+b"\0"*56)
 with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp);sah=root/"data.sah";saf=root/"data.saf"
-    def archive(sentinel=False,missing=False,bad_tile=False):
+    def archive(sentinel=False,missing=False,bad_tile=False,grid=9):
         payload=bytearray()
         def record(path,data):
             off=len(payload);payload.extend(data)
             return name(path)+struct.pack("<QII",off,len(data),0)
         def folder(label,records,children):
             return name(label)+u32(len(records))+b"".join(records)+u32(len(children))+b"".join(children)
-        top=[record("field.wld",field(sentinel,bad_tile)),record("fallback.dds",dds([0,255,0,255]))]
+        top=[record("field.wld",field(sentinel,bad_tile,grid)),record("fallback.dds",dds([0,255,0,255]))]
         # RED.TGA resolves exactly; blue.tga deliberately has only a .dds.
         layers=[record("red.tga",tga([0,0,255]))]
         if not missing: layers.append(record("blue.dds",dds([255,0,0,255])))
@@ -70,6 +73,17 @@ with tempfile.TemporaryDirectory() as tmp:
         left,right=screen(40,64),screen(88,64)
         assert left[0]>left[2] and right[2]>right[0] and screen(0,0)==b"\0"*3,(left,right)
         assert b"patches=1" in run(viewer,"wld-layered",*args,"-","-","terrain","--smoke")
+    # Partial terminal 8-cell block: map has 10 cells, not a multiple of 8.
+    archive(grid=11)
+    edge=run(decode,"layer-rgba","field.wld","fallback.dds","8","8","2","2","terrain")
+    assert len(edge)==8*8*4
+    assert pixel(edge,0,0,8)==bytes([16,0,239,255])
+    assert pixel(edge,7,7,8)==bytes([239,0,16,255])
+    whole=run(decode,"layer-rgba","field.wld","fallback.dds","0","0","10","10","terrain")
+    for y in range(8):
+        for x in range(8):
+            assert pixel(edge,x,y,8)==pixel(whole,x+32,y+32,40)
+    run(decode,"layer-rgba","field.wld","fallback.dds","9","9","2","2","terrain",code=1)
     archive(sentinel=True)
     assert run(decode,"layer-rgba",*args,"terrain")==bytes([0,255,0,255])*(32*32)
     archive(missing=True)
