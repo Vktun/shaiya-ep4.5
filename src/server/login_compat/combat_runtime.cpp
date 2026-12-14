@@ -20,7 +20,7 @@ void validate(const Root::Strand& strand,game::VerticalWorldSession& session,
         throw std::logic_error("Combat actor ownership mismatch");
     if(!p.lifetime||!p.assets||!p.catalog||!p.random||!p.elements||!p.range_factors||
        !p.death_rules||!p.death||!p.fsm||!p.clock||!p.targeting||!p.priority||
-       !p.skills||!p.actions||!p.sleep_effects||!p.log_damage||!p.enable_skill_user||
+       !p.skills||!p.inventory_pool||!p.actions||!p.sleep_effects||!p.log_damage||!p.enable_skill_user||
        !p.attack_user||!p.bind_skills)
         throw std::invalid_argument("Incomplete real combat providers");
     if(&p.skills->actor()!=&actor||zone.map->settings.id<0||zone.map->settings.id>65535||
@@ -108,6 +108,8 @@ SkillCombatOwners checked_skills(const CombatRuntimeInputs& p,const SkillCombatI
     auto owners=p.bind_skills(args);
     if(!owners.lifetime||!owners.use||!owners.item_options)
         throw std::logic_error("Missing actual skill and item-option owners");
+    if(!owners.use->matches(args.runtime.actor(),*args.assets,*args.inventory_pool))
+        throw std::logic_error("Foreign skill eligibility owners");
     return owners;
 }
 struct Graph final {
@@ -131,7 +133,7 @@ struct Graph final {
          range(actor,*zone.users,s.motion(),*ports.range_factors,hits),
          view(actor,*zone.users,zone.map->definition.geometry().cell_count(),
               zone.map->definition.geometry().cell_count(),*ports.priority),
-         skills(checked_skills(ports,{s,zone,*ports.skills,hits,range,view,targeting,passive})),
+         skills(checked_skills(ports,{s,zone,*ports.skills,hits,range,view,targeting,passive,ports.assets,ports.inventory_pool})),
          normal(zone,passive,targeting,view,hits,*skills.item_options,ports),
          scheduler(zone,*ports.skills,*skills.use,normal,range,ports){}
 };
