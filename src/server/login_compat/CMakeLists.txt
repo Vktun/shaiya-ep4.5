@@ -116,3 +116,9 @@ target_link_libraries(ep45-reference-mob_drops_delivery_bridge-test PRIVATE eter
 add_executable(ep45-reference-zone_mob_deaths-test "${REFERENCE}/tests/zone_mob_deaths_unit.cpp")
 target_include_directories(ep45-reference-zone_mob_deaths-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-zone_mob_deaths-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_drops_catalog-test "${REFERENCE}/tests/mob_drops_catalog_unit.cpp")
+target_link_libraries(ep45-reference-mob_drops_catalog-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_drops_sequence-test "${REFERENCE}/tests/mob_drops_sequence_unit.cpp")
+target_link_libraries(ep45-reference-mob_drops_sequence-test PRIVATE eternity_game)

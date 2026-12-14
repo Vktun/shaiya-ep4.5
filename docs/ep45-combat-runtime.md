@@ -37,3 +37,9 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 - 对死亡用户与掉落用户、怪物模板与实际 zone、队伍成员顺序做一致性验证。队伍 cursor 必须是原始持久投影，禁止每次击杀重建；死亡回调中的锁和生命周期必须保持。当前成员不一致直接拒绝，需授权联调验证。
 - 尚需实际 MobLootRuntimeInputs resolver、原始 item grade/sequence catalog 初始化与更新、原始金币及任务物品字段、实际 quest eligibility / guild / money / UID / log owner、完整死亡广播和祭坛服务。真实客户端拾取及 SQL 回读未执行。
 - 已有并行提交 29bc218 的上游 range/delivery、delivery bridge 等授权测试门禁继续保留；独立 CI #71 已通过，但新掉落代码仍须授权编译和实际资源联调。
+
+## 掉落目录与物品交付
+
+并行提交 7a67cd8 已将 mob_loot、deliver_mob_drop、place_mob_drop_money 接入 MobRewardWorld。后续 MobLootCatalogOwner 从同一 WorldAssets 的 Items SQL 结果加载固定上游 MobDropCatalogDefinitions，继承 canonical ItemDefinition 的 quest_start 标记，保留原始目录条目、grade/limit 状态及序列掉落配置。直接调用 initialize_mob_drop_catalog 和 MobDropSequenceConfiguration，不重写概率或限制。调用者需在世界 executor 停止时构造一次，并跨全部死亡回调共享同一 owner、catalog lock 与 RNG；不能逐次重建。run_mob_loot 拒绝与 MobLootTables 不同 WorldAssets 的目录，并用同一 owner 处理任务物品和 grade/sequence 查询。仍缺正式启动组装、真实 SequenceItemCreate.ini、实际 loot projections、UID/clock、背包持久化及日志 provider。授权构建和真实数据未执行；此变更不证明掉落可玩。
+
+授权验收额外引用固定上游 mob_drops_catalog 与 mob_drops_sequence 两组 oracle 测试；未执行授权构建。

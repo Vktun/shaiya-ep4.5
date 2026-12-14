@@ -8,6 +8,8 @@
 #include "eternity/game/user_priority_area.hpp"
 #include "eternity/game/vertical_world_session.hpp"
 #include "eternity/game/mob_drops_delivery.hpp"
+#include "eternity/game/mob_drops_catalog.hpp"
+#include "eternity/game/mob_drops_sequence.hpp"
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -70,11 +72,69 @@ private:
     game::MobDropDefinitions rows_;
 };
 
+// One catalog per world, with stable upstream record storage. Initialize
+// while the world executor is stopped; never reset limits per mob/death.
+class MobLootCatalogOwner final {
+public:
+    static std::shared_ptr<MobLootCatalogOwner> load(
+        std::shared_ptr<const game::WorldAssets> assets,
+        game::MobDropSequenceSource& sequence_source,
+        game::MobDropSequenceDiagnostics& diagnostics) {
+        if(!assets) throw std::invalid_argument("Missing retained item catalog");
+        auto owner=std::shared_ptr<MobLootCatalogOwner>(new MobLootCatalogOwner(std::move(assets)));
+        owner->sequence_.initialize(sequence_source,diagnostics);
+        owner->sequence_.publish(owner->catalog_);
+        return owner;
+    }
+    const game::WorldAssets& assets() const noexcept {return *assets_;}
+    // All calls to select/sequence retain the same catalog and original lock.
+    game::MobDropCatalog& catalog() noexcept {return catalog_;}
+    const game::MobLootItem* item(std::uint8_t type,std::uint8_t id) const noexcept {
+        return items_[static_cast<std::size_t>(type)*256+id];
+    }
+    MobLootCatalogOwner(const MobLootCatalogOwner&)=delete;
+    MobLootCatalogOwner& operator=(const MobLootCatalogOwner&)=delete;
+private:
+    explicit MobLootCatalogOwner(std::shared_ptr<const game::WorldAssets> assets)
+        :assets_(std::move(assets)),definitions_(game::MobDropCatalogDefinitions::load_sql(
+            assets_->definitions.catalogs.at("Items"))) {
+        for(auto& record:definitions_.records) {
+            if(!record.entry) throw std::logic_error("Missing retained drop catalog entry");
+            auto& item=record.entry->item;
+            const auto index=static_cast<std::size_t>(record.table_type)*256+record.table_id;
+            const auto* canonical=assets_->items.find(record.table_type,record.table_id);
+            // Last SQL table coordinate wins. Invalid/noncanonical entries
+            // may not be silently substituted with another item definition.
+            items_[index]=nullptr;
+            if(!canonical) {
+                if(item.type&&item.type_id) throw std::logic_error("Drop item lacks canonical definition");
+                continue;
+            }
+            if(canonical->id==item.id && canonical->type==item.type && canonical->type_id==item.type_id) {
+                item.quest_start=canonical->quest_start;
+                items_[index]=&item;
+            }
+        }
+        // Check final table winners before the original grade/limit pass.
+        for(const auto& record:definitions_.records) {
+            const auto& item=record.entry->item;
+            const auto* winner=items_[static_cast<std::size_t>(record.table_type)*256+record.table_id];
+            if(item.type&&item.type_id&&!winner)
+                throw std::logic_error("Drop catalog coordinate lacks canonical item");
+        }
+        game::initialize_mob_drop_catalog(catalog_,definitions_.records);
+    }
+    std::shared_ptr<const game::WorldAssets> assets_;
+    game::MobDropCatalogDefinitions definitions_;
+    std::array<const game::MobLootItem*,65536> items_{};
+    game::MobDropSequenceConfiguration sequence_;
+    game::MobDropCatalog catalog_;
+};
+
 // Required remaining live services; no substitute loot algorithm or wallet.
 class MobLootPorts {
 public:
     virtual ~MobLootPorts()=default;
-    virtual const game::MobLootItem* item(std::uint8_t,std::uint8_t)=0;
     virtual bool has_quest(game::MobLootUser&,std::uint16_t)=0;
     virtual void guild_ranking(game::MobLootUser&,std::uint16_t)=0;
     virtual void log_money(std::int32_t)=0;
@@ -86,7 +146,7 @@ struct MobLootRuntimeInputs {
     std::shared_ptr<void> lifetime;
     game::RuntimeZone* zone=nullptr;
     std::shared_ptr<const MobLootTables> tables;
-    std::shared_ptr<game::MobDropCatalog> catalog;
+    std::shared_ptr<MobLootCatalogOwner> catalog;
     std::shared_ptr<game::MobDropCatalogWorld> catalog_world;
     std::shared_ptr<game::RandomSource> random;
     std::shared_ptr<game::GroundItemPool> pool;
@@ -115,7 +175,8 @@ inline void run_mob_loot(game::MobRuntime& mob,game::MobDeathUser* user,
         throw std::invalid_argument("Incomplete live mob loot providers");
     if(!mob.definition||mob.zone!=p.zone->mobs.get()||p.zone->mobs->find(mob.id)!=&mob||
        mob.definition->id!=mob.type||
-       p.tables->assets().mob_runtime.find(mob.type)!=mob.definition)
+       p.tables->assets().mob_runtime.find(mob.type)!=mob.definition||
+       &p.catalog->assets()!=&p.tables->assets())
         throw std::logic_error("Foreign mob loot zone or template");
     if(bool(user)!=bool(p.credited)||bool(party)!=bool(p.party)||
        (party&&!user)||(user&&user->id!=p.credited->id))
@@ -142,7 +203,7 @@ inline void run_mob_loot(game::MobRuntime& mob,game::MobDeathUser* user,
         Bound(MobLootRuntimeInputs& p,const game::MobDropDeliveryContext& d)
             :p_(p),d_(d) {}
         const game::MobLootItem* item(std::uint8_t t,std::uint8_t i) override {
-            return p_.ports->item(t,i);
+            return p_.catalog->item(t,i);
         }
         std::span<const std::uint16_t> end_quests(const game::MobLootItem& i) override {
             const auto* links=p_.tables->assets().item_quests.find(i.type,i.type_id);
@@ -152,10 +213,10 @@ inline void run_mob_loot(game::MobRuntime& mob,game::MobDeathUser* user,
             return p_.ports->has_quest(u,q);
         }
         const game::MobLootItem* grade_item(std::uint16_t g) override {
-            return p_.catalog->select(g,*p_.random,*p_.catalog_world);
+            return p_.catalog->catalog().select(g,*p_.random,*p_.catalog_world);
         }
         const game::MobLootItem* sequence_item(std::uint16_t l,std::uint32_t o) override {
-            return p_.catalog->sequence(l,o,*p_.random,*p_.catalog_world);
+            return p_.catalog->catalog().sequence(l,o,*p_.random,*p_.catalog_world);
         }
         void deliver(const game::MobLootItem& i,game::MobLootUser* u,
                      game::MobLootParty* party,bool sequence) override {

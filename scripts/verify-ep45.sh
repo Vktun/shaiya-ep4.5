@@ -19,7 +19,7 @@ case "${1:-independent}" in
         # Explicit flag is an operator assertion of permission. No flag is
         # inferred from a previous independent build or an environment value.
         cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-        cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-creation-check ep45-character-restore-check-test ep45-actor-effect-restore-test ep45-instance-wait-test ep45-reference-combat-scheduler-test ep45-reference-vertical_combat_hit-test ep45-reference-vertical_combat_live_damage-test ep45-reference-vertical_combat_retarget-test ep45-reference-mob_death-test ep45-reference-experience_award-test ep45-reference-mob_quests-test ep45-reference-vertical_quests-test ep45-reference-mob_drops_range_delivery-test ep45-reference-mob_drops_delivery_bridge-test ep45-reference-zone_mob_deaths-test --parallel "$JOBS"
+        cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-creation-check ep45-character-restore-check-test ep45-actor-effect-restore-test ep45-instance-wait-test ep45-reference-combat-scheduler-test ep45-reference-vertical_combat_hit-test ep45-reference-vertical_combat_live_damage-test ep45-reference-vertical_combat_retarget-test ep45-reference-mob_death-test ep45-reference-experience_award-test ep45-reference-mob_quests-test ep45-reference-vertical_quests-test ep45-reference-mob_drops_range_delivery-test ep45-reference-mob_drops_delivery_bridge-test ep45-reference-zone_mob_deaths-test ep45-reference-mob_drops_catalog-test ep45-reference-mob_drops_sequence-test --parallel "$JOBS"
         rc=0
         build/login-compat/ep45-login-probe --isolated-roster missing.sqlite || rc=$?
         test "$rc" -eq 2
@@ -36,6 +36,8 @@ case "${1:-independent}" in
         timeout 45s build/login-compat/ep45-reference-mob_drops_range_delivery-test references/core/Eternity/tests/data/mob-drops-range-delivery-oracle.tsv
         timeout 45s build/login-compat/ep45-reference-mob_drops_delivery_bridge-test references/core/Eternity/tests/data/mob-drops-bridge-oracle.tsv
         timeout 45s build/login-compat/ep45-reference-zone_mob_deaths-test
+        timeout 45s build/login-compat/ep45-reference-mob_drops_catalog-test references/core/Eternity/tests/data/mob-drops-catalog-oracle.tsv
+        timeout 45s build/login-compat/ep45-reference-mob_drops_sequence-test references/core/Eternity/tests/data/mob-drops-sequence-oracle.tsv
         for test in ep45-reference-combat-scheduler-test ep45-instance-wait-test ep45-actor-effect-restore-test ep45-character-restore-check-test ep45-login-tcp-smoke ep45-world-handoff-smoke ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test; do
             timeout 45s "build/login-compat/$test"
         done
