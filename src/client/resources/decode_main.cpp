@@ -2,6 +2,8 @@
 #include "texture.hpp"
 #include "sdata.hpp"
 #include "mesh.hpp"
+#include "terrain.hpp"
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #ifdef _WIN32
@@ -10,10 +12,19 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj PATH\n";return 2;}
+    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info PATH\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);auto data=a.read(argv[4]);std::string_view command=argv[3];
-        if(command=="monster-info"){
+        if(command=="wld-info"){
+            const auto terrain=Terrain::decode(data);
+            float low=terrain.height(0,0),high=low;
+            for(std::uint32_t x=0;x<terrain.grid_size();++x)for(std::uint32_t z=0;z<terrain.grid_size();++z){
+                const auto h=terrain.height(x,z);low=std::min(low,h);high=std::max(high,h);
+            }
+            std::cout<<"FLD map_size="<<terrain.map_size()<<" grid="<<terrain.grid_size()
+                     <<" layers="<<terrain.layers().size()<<" preview_height_min="<<low<<" preview_height_max="<<high
+                     <<" terrain_bytes="<<terrain.consumed_bytes()<<" unparsed_bytes="<<data.size()-terrain.consumed_bytes()<<'\n';
+        }else if(command=="monster-info"){
             const auto monsters=read_plain_monsters(data);
             std::cout<<"Monster records="<<monsters.size()<<'\n';
             for(std::size_t i=0;i<monsters.size();++i){
