@@ -10,6 +10,15 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 - bind_skills 必须组装实际技能与物品选项，使用此 Graph 的 hit/range/view/targeting/passive 以及同一 learned-skill runtime；不得保留借用到 poll 结束之后。
 - alias shared_ptr 保留完整 Graph 直至上游攻击返回。禁止跨地图切换、断线或角色替换缓存；调用者仍需 pin 实际 zone 及其目标/队伍资源并禁止不安全重入回收。
 
-尚缺具体 MobDeathWorld（经验实际发放、掉落、任务、祭坛、死亡日志）、技能/物品选项 owner、FSM/log、PvP 以及完整原始数值与服务端启动提供者。此工厂不替代这些服务，不添加空实现，不是完整攻击服务器。保留既有 unique frame phase。
+尚缺完整具体 MobDeathWorld（真实经验 owner、队伍/掉落、祭坛、死亡日志）、技能/物品选项 owner、FSM/log、PvP 以及完整原始数值与服务端启动提供者。此工厂不替代这些服务，不添加空实现，不是完整攻击服务器。保留既有 unique frame phase。
 
 授权构建追加固定上游 combat-hit、live-damage、retarget、mob-death regression 目标，直接引用只读源码与 oracle 文件，不拷贝其实现或测试。新增 Graph 进入 whole-archive 链接并 static_assert 检查三种 adapter 为 concrete；授权编译及测试仍未运行。上一轮独立世界相位 CI 49241830789 与 49241830812 均通过。真实客户端、SQL 与战斗尚未验收。
+
+## 怪物死亡奖励绑定
+
+`CombatRuntimeInputs.death` 现在要求 `MobRewardWorld`：固定其经验与任务击杀两个 final 回调，其他死亡服务仍为抽象接口，由真实世界 owner 实现。上游 `mob_death` 保留唯一调用顺序、经验公式、组队分配和死亡判定。
+
+- 经验：通过真实会话注册表核对 Actor、account、country、已入图状态以及 death-user projection；由 resolver 提供同一角色的可变 PlayerCore、经验 transport、实时选项。调用上游 Actor::gain_experience，固定 skip_modifiers=false，随后从实际 core 刷新 level projection。禁止使用登录时的不可变快照作为实时 core。
+- 任务：通过同一已安装的 VerticalQuestSession 调用 kill_mob，使用真实 MobQuestLinks，保留上游任务计数、完成、DB 和客户端消息顺序。
+- 剩余抽象服务（死亡广播、查找、队伍锁和范围、掉落、祭坛、日志、效果清理）仍须真实绑定，无空实现、无固定经验或随机替代掉落。所有借用数据必须在整个同步死亡回调期间保留；禁止中途重入回收。奖励有副作用，不支持异常后盲目重试。
+- 验收待办：授权编译；单人击杀、队伍多人分配、升级后的 level 投影、任务完成、拒绝外来或过期 projection、真实掉落与死亡日志，以及真实客户端/SQL 回读。现有独立 CI 不覆盖本授权代码；本次未执行授权验证。
