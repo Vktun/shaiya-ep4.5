@@ -175,7 +175,9 @@ def reserve(path, value):
         stream.write("\n")
 
 
-def connect():
+def connect(database="PS_GameData"):
+    if database not in ("master", "PS_GameData"):
+        raise ValueError("Unknown audit catalog")
     import pyodbc
     def attr(value):
         return "{" + value.replace("}", "}}") + "}"
@@ -189,7 +191,7 @@ def connect():
     user = os.environ["EP45_AUDIT_USER"]
     password = os.environ["EP45_AUDIT_PASSWORD"]
     return pyodbc.connect("DRIVER="+attr(driver)+";SERVER="+attr(f"{host},{port}")+
-        ";DATABASE=PS_GameData;UID="+attr(user)+";PWD="+attr(password)+
+        ";DATABASE="+attr(database)+";UID="+attr(user)+";PWD="+attr(password)+
         ";Encrypt=yes;TrustServerCertificate=yes;", autocommit=True, timeout=10)
 
 

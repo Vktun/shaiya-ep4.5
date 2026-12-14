@@ -19,6 +19,7 @@ bash scripts/verify-ep45.sh independent
 ## 工程导航
 
 - [资源及数据库预检](docs/ep45-resource-preflight.md)
+- [分阶段 SQL 契约检查](docs/ep45-sql-contract.md)
 - [新账号认证](docs/ep45-auth.md)
 - [登录兼容与 SQL 身份校验](docs/ep45-login-compat.md)
 - [隔离角色选择入口](docs/ep45-roster.md)
