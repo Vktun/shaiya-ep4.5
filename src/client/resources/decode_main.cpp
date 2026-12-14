@@ -18,7 +18,7 @@
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
     const bool region=argc==12&&std::string_view(argv[3])=="region-info";
-    if(argc!=5&&!region){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
+    if(argc!=5&&!region){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);
         if(region){
@@ -94,9 +94,10 @@ int main(int argc,char** argv){
             if(command.ends_with("-obj"))write_obj(std::cout,mesh);
             else std::cout<<"Mesh vertices="<<mesh.vertices.size()<<" triangles="<<mesh.indices.size()/3
                 <<" bones="<<mesh.bones.size()<<" texture_name_bytes="<<mesh.texture_name.size()<<'\n';
-        }else if(command=="dds-info"||command=="dds-rgba"){
-            const auto t=decode_dds(data);
-            if(command=="dds-info")std::cout<<"DDS "<<format_name(t.format)<<" width="<<t.width<<" height="<<t.height<<" mips="<<t.mips<<'\n';
+        }else if(command=="dds-info"||command=="dds-rgba"||command=="tga-info"||command=="tga-rgba"){
+            const bool tga=command.starts_with("tga-");
+            const auto t=tga?decode_tga(data):decode_dds(data);
+            if(command.ends_with("-info"))std::cout<<(tga?"TGA ":"DDS ")<<format_name(t.format)<<" width="<<t.width<<" height="<<t.height<<" mips="<<t.mips<<'\n';
             else{
 #ifdef _WIN32
                 if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw std::runtime_error("Cannot configure binary output");
