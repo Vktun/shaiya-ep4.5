@@ -7,6 +7,8 @@
 #include "eternity/game/world_assets.hpp"
 #include "eternity/game/user_priority_area.hpp"
 #include "eternity/game/vertical_world_session.hpp"
+#include "eternity/game/mob_drops_delivery.hpp"
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <array>
@@ -44,8 +46,150 @@ struct MobRewardUser {
     std::function<game::ExperienceAwardOptions()> experience_options;
 };
 
+// Load original usp_Read_MobItems_R rows once from retained WorldAssets.
+// The native definition owner supplies MobMaxID_R + 1, not the row count.
+class MobLootTables final {
+public:
+    static std::shared_ptr<const MobLootTables> load(
+        std::shared_ptr<const game::WorldAssets> assets,std::size_t mob_count) {
+        if(!assets||!mob_count||mob_count>65536)
+            throw std::invalid_argument("Invalid original mob catalog size");
+        auto rows=game::MobDropDefinitions::load_sql(
+            mob_count,assets->definitions.catalogs.at("MobItems"));
+        if(!rows.rejected_rows.empty())
+            throw std::invalid_argument("Original MobItems contains rejected rows");
+        return std::shared_ptr<const MobLootTables>(
+            new MobLootTables(std::move(assets),std::move(rows)));
+    }
+    const game::WorldAssets& assets() const noexcept {return *assets_;}
+    const game::MobDropDefinition& slots(std::uint16_t id) const {return rows_.mobs.at(id);}
+private:
+    MobLootTables(std::shared_ptr<const game::WorldAssets> assets,game::MobDropDefinitions rows)
+        :assets_(std::move(assets)),rows_(std::move(rows)) {}
+    std::shared_ptr<const game::WorldAssets> assets_;
+    game::MobDropDefinitions rows_;
+};
+
+// Required remaining live services; no substitute loot algorithm or wallet.
+class MobLootPorts {
+public:
+    virtual ~MobLootPorts()=default;
+    virtual const game::MobLootItem* item(std::uint8_t,std::uint8_t)=0;
+    virtual bool has_quest(game::MobLootUser&,std::uint16_t)=0;
+    virtual void guild_ranking(game::MobLootUser&,std::uint16_t)=0;
+    virtual void log_money(std::int32_t)=0;
+    virtual void give_money(game::MobLootUser&,std::int32_t)=0;
+};
+struct MobLootRuntimeInputs {
+    // Lifetime pins the actual zone, mob, party and its original lock/projections.
+    // Catalog limits, party cursor, item pool and UID generator remain shared.
+    std::shared_ptr<void> lifetime;
+    game::RuntimeZone* zone=nullptr;
+    std::shared_ptr<const MobLootTables> tables;
+    std::shared_ptr<game::MobDropCatalog> catalog;
+    std::shared_ptr<game::MobDropCatalogWorld> catalog_world;
+    std::shared_ptr<game::RandomSource> random;
+    std::shared_ptr<game::GroundItemPool> pool;
+    std::shared_ptr<game::MobDropDeliveryServices> delivery;
+    std::shared_ptr<MobLootPorts> ports;
+    game::MobLootUser* credited=nullptr;
+    game::MobLootParty* party=nullptr;
+    // Explicit original definition, server ID and unique zone identity.
+    // Zone identity projects CZone identity, NOT its map number.
+    struct Fields {
+        std::uint16_t money_base,money_random;
+        std::int32_t zone_type;
+        std::uint8_t quest_type,quest_type_id,server_id;
+        std::uint32_t zone_identity;
+        bool logged;
+    };
+    std::optional<Fields> fields;
+};
+
+// Call under the world strand and existing death party lock. No gameplay state
+// is invented here; the fixed upstream coordinators retain ordering and RNG.
+inline void run_mob_loot(game::MobRuntime& mob,game::MobDeathUser* user,
+                         game::MobDeathParty* party,MobLootRuntimeInputs p) {
+    if(!p.lifetime||!p.zone||!p.zone->mobs||!p.zone->items||!p.tables||
+       !p.catalog||!p.catalog_world||!p.random||!p.pool||!p.delivery||!p.ports||!p.fields)
+        throw std::invalid_argument("Incomplete live mob loot providers");
+    if(!mob.definition||mob.zone!=p.zone->mobs.get()||p.zone->mobs->find(mob.id)!=&mob||
+       mob.definition->id!=mob.type||
+       p.tables->assets().mob_runtime.find(mob.type)!=mob.definition)
+        throw std::logic_error("Foreign mob loot zone or template");
+    if(bool(user)!=bool(p.credited)||bool(party)!=bool(p.party)||
+       (party&&!user)||(user&&user->id!=p.credited->id))
+        throw std::logic_error("Mob death and loot credit mismatch");
+    if(party) {
+        if(party->type!=p.party->type||party->members.size()!=p.party->members.size())
+            throw std::logic_error("Mob loot party projection mismatch");
+        for(std::size_t i=0;i<party->members.size();++i)
+            if(!party->members[i]||!p.party->members[i]||
+               party->members[i]->id!=p.party->members[i]->id)
+                throw std::logic_error("Mob loot party member order mismatch");
+    }
+    const auto& fields=*p.fields;
+    game::MobLootContext context;
+    context.mob_id=mob.type;context.level=mob.definition->level;
+    context.object_id=mob.id;context.money_base=fields.money_base;
+    context.money_random=fields.money_random;context.zone_type=fields.zone_type;
+    context.quest_type=fields.quest_type;context.quest_type_id=fields.quest_type_id;
+    context.logged=fields.logged;context.live_slots=&p.tables->slots(mob.type);
+    game::MobDropDeliveryContext delivery{{mob.type,fields.server_id,mob.position.x,mob.position.z},
+                                          fields.zone_identity};
+    class Bound final:public game::MobLootWorld {
+    public:
+        Bound(MobLootRuntimeInputs& p,const game::MobDropDeliveryContext& d)
+            :p_(p),d_(d) {}
+        const game::MobLootItem* item(std::uint8_t t,std::uint8_t i) override {
+            return p_.ports->item(t,i);
+        }
+        std::span<const std::uint16_t> end_quests(const game::MobLootItem& i) override {
+            const auto* links=p_.tables->assets().item_quests.find(i.type,i.type_id);
+            return links?std::span<const std::uint16_t>(links->end):std::span<const std::uint16_t>{};
+        }
+        bool has_quest(game::MobLootUser& u,std::uint16_t q) override {
+            return p_.ports->has_quest(u,q);
+        }
+        const game::MobLootItem* grade_item(std::uint16_t g) override {
+            return p_.catalog->select(g,*p_.random,*p_.catalog_world);
+        }
+        const game::MobLootItem* sequence_item(std::uint16_t l,std::uint32_t o) override {
+            return p_.catalog->sequence(l,o,*p_.random,*p_.catalog_world);
+        }
+        void deliver(const game::MobLootItem& i,game::MobLootUser* u,
+                     game::MobLootParty* party,bool sequence) override {
+            check(game::deliver_mob_drop(&i,u,party,sequence,p_.fields->logged,
+                d_,*p_.pool,*p_.zone->items,*p_.random,*p_.delivery));
+        }
+        void guild_ranking(game::MobLootUser& u,std::uint16_t n) override {
+            p_.ports->guild_ranking(u,n);
+        }
+        void log_money(std::int32_t n) override {p_.ports->log_money(n);}
+        void ground_money(std::uint32_t u,std::int32_t n) override {
+            if(n<=0) throw std::logic_error("Invalid ground money amount");
+            check(game::place_mob_drop_money(d_.creation,u,static_cast<std::uint32_t>(n),
+                *p_.pool,*p_.zone->items,*p_.random));
+        }
+        void give_money(game::MobLootUser& u,std::int32_t n) override {p_.ports->give_money(u,n);}
+        bool zone_item(game::MobLootUser& u,game::MobLootUser* v) override {
+            return v&&game::mob_drop_zone_enabled(d_.zone_identity,u,*v);
+        }
+    private:
+        void check(const game::MobDropDeliveryResult& r) {
+            if(r.destination==game::MobDropDestination::unlinked) {
+                // The bridge leaves the rejected allocation in caller ownership.
+                if(r.item) p_.pool->release(*r.item);
+                throw std::logic_error("Mob drop rejected by live zone geometry");
+            }
+        }
+        MobLootRuntimeInputs& p_;const game::MobDropDeliveryContext& d_;
+    } world(p,delivery);
+    game::mob_loot(context,p.credited,p.party,*p.random,mob.drop_random,world);
+}
+
 // Partial concrete death services: the remaining abstract methods are the
-// actual death broadcast, party lock/range, loot, obelisk, log and effect
+// actual death broadcast, party lock/range, loot providers, obelisk, log and effect
 // owners. Upstream mob_death retains sole reward ordering and calculations.
 // Resolver only acquires leases; it must not dispatch gameplay or substitute
 // a different projection with the same ID. Retain the mob, party and session
@@ -94,6 +238,17 @@ public:
         user.level=binding.core->character.level;
     }
 
+    void drop_items(game::MobRuntime& mob,game::MobDeathUser* user,
+                    game::MobDeathParty* party) final {
+        if(!strand_.running_in_this_thread())
+            throw std::logic_error("Mob loot outside world strand");
+        // Retain credited session across the full synchronous drop pass.
+        auto credited=user?resolve_user(*user):MobRewardUser{};
+        auto loot=resolve_loot(mob,user,party);
+        if(user) validate_user(*user,credited);
+        run_mob_loot(mob,user,party,std::move(loot));
+    }
+
     void quest_kill(game::MobDeathUser& user,game::MobRuntime& mob) final {
         auto binding=resolve_user(user);
         auto& actor=binding.session->world_user()->actor;
@@ -105,6 +260,11 @@ public:
         quests->quests().kill_mob(mob.type,*quests_);
     }
 
+protected:
+    // Must resolve the canonical party projection and physical item services,
+    // inside the upstream death party lock where applicable.
+    virtual MobLootRuntimeInputs resolve_loot(game::MobRuntime&,game::MobDeathUser*,
+                                              game::MobDeathParty*)=0;
 private:
     MobRewardUser resolve_user(game::MobDeathUser& user) {
         if(!strand_.running_in_this_thread())
