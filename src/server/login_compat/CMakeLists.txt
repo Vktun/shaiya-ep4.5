@@ -175,3 +175,6 @@ target_link_libraries(ep45-reference-user_skill_runtime_use-test PRIVATE eternit
 add_executable(ep45-reference-vertical_combat_weapon_wear-test "${REFERENCE}/tests/vertical_combat_weapon_wear_unit.cpp")
 target_include_directories(ep45-reference-vertical_combat_weapon_wear-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-vertical_combat_weapon_wear-test PRIVATE eternity_game)
+
+add_executable(ep45-bag-move-replica-test bag_move_replica_test.cpp)
+target_link_libraries(ep45-bag-move-replica-test PRIVATE ep45-live-world)
