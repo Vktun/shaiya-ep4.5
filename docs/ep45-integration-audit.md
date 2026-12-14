@@ -22,3 +22,7 @@
 ## 实际 TCP 登录集成测试
 
 新增 ep45-login-tcp-smoke，使用真实 LoginServer 在本地临时端口监听，真实独立 SQLite 凭据、IdentityGate、LoginLimiter，以及固定参考工程已有的测试客户端工具（通过 include 使用，不复制源码）。测试错误密码、不存在/禁用账户、身份不匹配、正确 UID、离线 realm 拒绝切换、真实关闭回调和剩余认证工作。SQL 身份使用明确的测试 fixture，不连接真实 SQL；不创建角色、不启动 WorldRoot。仅加入有授权的参考链接构建，尚未执行。独立 CI 不能证明该测试通过。
+
+## 登录至角色列表的真实 TCP 交接测试
+
+ep45-world-handoff-smoke 组合实际 LoginServer / WorldServer、独立 SQLite 凭据、同一个 SessionRegistry、原版测试协议 peer 与角色列表 encoder。使用本机临时端口，测试登录 UID、在线 realm、登录 socket 关闭后 handoff 保留、错误 token 不消耗合法 handoff、分片 A301 正常认领、加密 greeting/五槽 roster 传输、原版有界重复认领拒绝以及双服务真实 drain 后会话与 claim 释放。SQL 身份与角色记录是明确的合成 fixture；不执行创建角色、真实 SQL、入图或战斗。授权验证脚本增加此目标并为二进制 fixture 增加超时，超时判失败而非成功清理。实际编译及执行仍待授权；不使用假定的 CI 成功状态。

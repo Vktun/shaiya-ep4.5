@@ -64,3 +64,7 @@ target_link_libraries(ep45-world-link-check PRIVATE
 add_executable(ep45-login-tcp-smoke login_tcp_smoke.cpp)
 target_include_directories(ep45-login-tcp-smoke PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-login-tcp-smoke PRIVATE ep45-auth eternity_login)
+
+add_executable(ep45-world-handoff-smoke world_handoff_smoke.cpp)
+target_include_directories(ep45-world-handoff-smoke PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-world-handoff-smoke PRIVATE ep45-auth eternity_login eternity_world eternity_game)
