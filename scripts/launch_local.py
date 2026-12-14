@@ -28,6 +28,9 @@ def config(path):
         raise ValueError("Expected login or roster mode")
     keys = {"mode", "accounts"}
     keys |= {"map_ini", "database_id"} if value["mode"] == "roster" else {"login_port"}
+    if value['mode'] == 'roster' and 'resource_audit' in value:
+        keys.add('resource_audit')
+        value['resource_audit'] = audit_config(value['resource_audit'], path.absolute().parent)
     if set(value) != keys:
         raise ValueError("Unexpected or missing configuration fields")
     for key in ("accounts", "map_ini"):
@@ -40,6 +43,71 @@ def config(path):
     if type(value[key]) is not int or not 1 <= value[key] <= maximum:
         raise ValueError("Invalid numeric launch option")
     return value
+
+
+def audit_config(value, base):
+    if not isinstance(value, dict) or set(value) != {"policy", "probe", "items", "catalog", "maps"}:
+        raise ValueError("Invalid resource audit configuration")
+    if value["policy"] not in ("report", "require"):
+        raise ValueError("Invalid resource audit policy")
+    result = dict(value)
+    for key in ("probe", "items", "catalog"):
+        raw = value[key]
+        if not isinstance(raw, str) or not raw:
+            raise ValueError("Invalid audit path")
+        path = Path(raw)
+        result[key] = path if path.is_absolute() else base / path
+    maps = value["maps"]
+    if not isinstance(maps, list) or not 1 <= len(maps) <= 512:
+        raise ValueError("Expected 1 to 512 explicit map mappings")
+    ids, names = set(), set()
+    for mapping in maps:
+        if not isinstance(mapping, dict) or set(mapping) != {"id", "file"}:
+            raise ValueError("Invalid map mapping")
+        mid, name = mapping["id"], mapping["file"]
+        if type(mid) is not int or not 0 <= mid <= 0xffffffff or mid in ids:
+            raise ValueError("Invalid or duplicate map ID")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.svmap", name) or name in names:
+            raise ValueError("Invalid or duplicate map filename")
+        ids.add(mid)
+        names.add(name)
+    return result
+
+
+def run_resource_audit(value, map_ini, runner=subprocess.run):
+    options = value.get("resource_audit")
+    if options is None:
+        return None
+    directory = map_ini.parent / "Map"
+    present = {p.name for p in directory.glob("*.svmap")}
+    mapped = {m["file"] for m in options["maps"]}
+    if mapped != present:
+        raise ValueError("Explicit audit mapping must cover every local svmap")
+    def regular(path):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size == 0:
+            raise ValueError("Missing, empty or linked audit input")
+        return str(path.resolve(strict=True))
+    argv = [sys.executable, str(ROOT / "tools/parsec-probe/audit_world.py"),
+            regular(options["probe"]), "--items", regular(options["items"]),
+            "--npcquest", regular(map_ini.parent / "NpcQuest.SData"),
+            "--catalog", regular(options["catalog"])]
+    for mapping in options["maps"]:
+        argv.extend(["--map", str(mapping["id"]), regular(directory / mapping["file"])])
+    # Do not pass SQL credentials to this independent resource tool.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ETERNITY_DB_", "EP45_AUDIT_"))}
+    result = runner(argv, env=env, capture_output=True, text=True, timeout=300)
+    if result.returncode not in (0, 1):
+        raise ValueError("Resource audit could not complete")
+    report = json.loads(result.stdout)
+    if (not isinstance(report, dict) or report.get("nativeBehaviorVerified") is not False
+            or not isinstance(report.get("issues"), list)
+            or bool(report["issues"]) != (result.returncode == 1)):
+        raise ValueError("Invalid resource audit result")
+    findings = len(report["issues"])
+    print(f"Resource audit: {findings} findings; policy={options['policy']}; diagnostic only.", flush=True)
+    if findings and options["policy"] == "require":
+        raise ValueError("Resource audit findings block opted-in launch")
+    return findings
 
 
 def runtime_environment(environ):
@@ -104,6 +172,8 @@ def preflight(value, env, connect=connect_runtime):
     database = private_store(value["accounts"])
     identities = enabled_identities(database)
     map_ini = assets(value) if value["mode"] == "roster" else None
+    if map_ini is not None:
+        run_resource_audit(value, map_ini)
     with closing(connect(env)) as db:
         cursor = db.cursor()
         report = check(cursor, value["mode"])

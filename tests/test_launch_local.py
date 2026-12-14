@@ -4,9 +4,9 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
-from scripts.launch_local import config, runtime_environment, preflight, command
+from scripts.launch_local import config, runtime_environment, preflight, command, run_resource_audit
 from scripts.preflight_ep45 import DATA_FILES
 
 
@@ -94,6 +94,50 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(count,1)
         self.assertEqual(command(value,database,map_ini,Path("/probe")),
                          ["/probe","--isolated-roster",str(database),str(map_ini),"1"])
+
+    def audit_fixture(self, policy="report"):
+        for name in (*DATA_FILES, "ParsecProbe.dll", "Item.SData", "catalog.json"):
+            (self.root / name).write_bytes(b"fixture")
+        (self.root / "Map").mkdir(exist_ok=True)
+        (self.root / "Map/0.svmap").write_bytes(b"fixture")
+        return self.read({"mode":"roster","accounts":"accounts.sqlite","map_ini":"Map.ini",
+                          "database_id":1,"resource_audit":{"policy":policy,
+                          "probe":"ParsecProbe.dll","items":"Item.SData","catalog":"catalog.json",
+                          "maps":[{"id":0,"file":"0.svmap"}]}})
+
+    def test_resource_audit_report_and_require(self):
+        value = self.audit_fixture()
+        runner = Mock(return_value=Mock(returncode=1,stdout=json.dumps(
+            {"nativeBehaviorVerified":False,"issues":[{"kind":"missing-item"}]})))
+        with patch.dict(os.environ, {"ETERNITY_DB_PASSWORD":"secret"}):
+            self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),1)
+        args, kwargs = runner.call_args
+        self.assertIn(str(self.root/"NpcQuest.SData"),args[0])
+        self.assertEqual(args[0][-3:],["--map","0",str(self.root/"Map/0.svmap")])
+        self.assertNotIn("ETERNITY_DB_PASSWORD",kwargs["env"])
+        value["resource_audit"]["policy"] = "require"
+        with self.assertRaises(ValueError):
+            run_resource_audit(value,self.root/"Map.ini",runner)
+        runner.return_value.returncode = 0
+        runner.return_value.stdout = '{"nativeBehaviorVerified":false,"issues":[]}'
+        self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),0)
+
+    def test_resource_audit_failure_and_incomplete_mapping(self):
+        value = self.audit_fixture()
+        runner = Mock(return_value=Mock(returncode=2,stdout=""))
+        with self.assertRaises(ValueError):
+            run_resource_audit(value,self.root/"Map.ini",runner)
+        (self.root/"Map/1.svmap").write_bytes(b"fixture")
+        runner.reset_mock()
+        with self.assertRaises(ValueError):
+            run_resource_audit(value,self.root/"Map.ini",runner)
+        runner.assert_not_called()
+
+    def test_resource_audit_gate_precedes_sql(self):
+        value = self.audit_fixture("require")
+        with patch("scripts.launch_local.run_resource_audit",side_effect=ValueError("findings")):
+            with self.assertRaises(ValueError):
+                preflight(value,{},lambda env:self.fail("SQL must not open"))
 
     @patch("scripts.launch_local.check", return_value={"errors":["fixture missing"]})
     def test_metadata_failure(self, check):

@@ -16,3 +16,19 @@ python3 scripts/launch_local.py --isolated-test --config .local/launch.json --st
 默认只检查：配置、本地私有 SQLite、启用测试身份（最多1000）、SQL 元数据与每个身份精确匹配；roster 还检查资源布局。显式启动前执行 ep45-map-check，之后用 execve 替换为实际 probe 进程，SIGINT/SIGTERM 由原有 transport drain 处理。login_port 可选非零端口（login 模式 JSON 必填）；roster 保持 30800/30810 固定端口，database_id 1–255。示例仅提供 roster 配置，不自动建立原版数据。预检通过不是 SQL 过程执行、端口占用、事务、客户端或完整世界验证。不要使用生产库或公网。
 
 当前未执行授权链接和真实 SQL/客户端启动；CI 使用模拟 SQL、临时 SQLite 和合成资源验证拒绝路径及命令生成。
+
+## 可选 Parsec 跨资源预检
+
+先按 tools/parsec-probe/README.md 构建固定 MIT ParsecProbe.dll。仅 roster 配置可增加 resource_audit：
+
+```json
+{
+  "policy": "report",
+  "probe": "../tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll",
+  "items": "../original/client/extracted/Item.SData",
+  "catalog": "catalog.json",
+  "maps": [{"id": 0, "file": "0.svmap"}]
+}
+```
+
+该对象嵌入原 roster JSON；路径相对配置目录。Map ID 由调用方明确指定，文件名必须覆盖 Map.ini 同目录下 Map/*.svmap 的全部文件，不猜测文件名为 ID。NpcQuest.SData 和地图直接使用启动器实际资源路径。Item.SData 及 mobIds/mapIds 目录由调用方提供合法明文及经核对的 ID，不从 Monster.SData 行号推断。默认未配置时原行为不变。report 允许诊断发现但报告数量；require 为明确选择的严格门禁。两种策略均拒绝工具失败、无效结果及缺失输入，在 SQL 连接和启动前执行。子进程不继承 ETERNITY_DB_* / EP45_AUDIT_* 环境变量。该检查不是原版行为证明，不保证地图与 SQL ID 目录来源一致、不证明战斗或碰撞可用，也不替代 ep45-map-check。工具超时300秒，地图数上限512，为诊断限制。
