@@ -1,0 +1,15 @@
+# EP4 resource probe — direct Parsec reuse
+
+Uses the existing pinned MIT-licensed [Parsec submodule](https://github.com/matigramirez/Parsec/tree/e5cbc6d72367a4796bad080e4b34edf3c9cc96b8), copyright 2021 Matias G Ramirez. License remains in references/tools/Parsec/LICENSE. No upstream code is copied or rewritten: ProjectReference compiles the actual upstream parser. Preserve the upstream license when distributing any resulting binaries. This does not confer rights to game assets.
+
+```sh
+git submodule update --init references/tools/Parsec
+dotnet build tools/parsec-probe/ParsecProbe.csproj -c Release -p:IncludeCsv=false
+dotnet tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll ani /path/to/local.ANI
+dotnet tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll mlt /path/to/local.MLT
+python3 tests/parsec_probe_smoke.py tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll
+```
+
+.NET 10 matches the pinned project target. Only initialize this licensed reference; no game assets are used by CI. The existing C++ build does not depend on this optional tool. Input is a locally authorized extracted file, not an archive path; existing ep45-client-assets read can extract to a new file. Input limits and layout preflight guard upstream count allocations. The probe supports legacy ANI and MLT layout only, explicitly passes Episode.EP4, rejects ANI_V2, reports raw bone or material indices, and verifies ANI byte round-trip. MLT signature and indices are not interpreted as validated original runtime rules. Latin1 preserves byte values for inspection, not a claim about actual locale. No original files are modified. No rendering, animation playback or server behavior is changed.
+
+Upstream README states tested episodes 5, 6 and 8; EP4 enum is not evidence of EP4.5 compatibility. Synthetic tests are independent fixture bytes; real EP4.5 samples and original behavior comparison remain required. Do not run against untrusted external assets or deploy as a network service.

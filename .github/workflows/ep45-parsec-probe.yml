@@ -1,0 +1,32 @@
+name: EP4.5 Parsec probe
+on:
+  push:
+    paths:
+      - 'tools/parsec-probe/**'
+      - 'tests/parsec_probe_smoke.py'
+      - '.github/workflows/ep45-parsec-probe.yml'
+      - 'references/tools/Parsec'
+  pull_request:
+    paths:
+      - 'tools/parsec-probe/**'
+      - 'tests/parsec_probe_smoke.py'
+      - '.github/workflows/ep45-parsec-probe.yml'
+      - 'references/tools/Parsec'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize only licensed Parsec reference
+        run: |
+          git submodule update --init references/tools/Parsec
+          test "$(git -C references/tools/Parsec rev-parse HEAD)" = e5cbc6d72367a4796bad080e4b34edf3c9cc96b8
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tools/parsec-probe/ParsecProbe.csproj -c Release -p:IncludeCsv=false
+      - run: python3 tests/parsec_probe_smoke.py tools/parsec-probe/bin/Release/net10.0/ParsecProbe.dll
