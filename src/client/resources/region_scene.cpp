@@ -1,6 +1,7 @@
 #include "region_scene.hpp"
 #include "static_world.hpp"
 #include <map>
+#include <array>
 #include <stdexcept>
 #include <utility>
 namespace ep45::client::resources {
@@ -28,6 +29,39 @@ std::string resolve(std::string_view root,std::string_view ref,bool texture){
     if(!path.ends_with(texture?".dds":".smod"))throw std::invalid_argument("Unsupported asset suffix");
     return root=="-"?path:normalized(root)+"/"+path;
 }
+}
+TerrainMaterials load_terrain_materials(Archive& archive,const Terrain& terrain,std::string_view texture_root){
+    if(texture_root!="-")(void)normalized(texture_root);
+    TerrainMaterials out;
+    out.layer_texture_ids.resize(terrain.layers().size(),TerrainMaterials::no_texture);
+    std::array<bool,256> used{};
+    for(std::uint32_t x=0;x<terrain.grid_size();++x)
+        for(std::uint32_t z=0;z<terrain.grid_size();++z)
+            used[terrain.texture_index(x,z)]=true;
+    std::map<std::string,std::size_t> ids;
+    std::uint64_t bytes=0;
+    for(std::size_t i=0;i<terrain.layers().size()&&i<255;++i){
+        if(!used[i])continue;
+        auto path=normalized(terrain.layers()[i].texture);
+        if(!path.ends_with(".dds")&&!path.ends_with(".tga"))
+            throw std::invalid_argument("Unsupported terrain texture suffix");
+        if(texture_root!="-")path=normalized(normalized(texture_root)+"/"+path);
+        // Prefer the exact referenced file; only absent TGA may resolve to DDS.
+        if(!archive.assets().contains(path)&&path.ends_with(".tga"))
+            path.replace(path.size()-4,4,".dds");
+        const auto key=normalized(archive.find(path).path);
+        if(auto found=ids.find(key);found!=ids.end()){
+            out.layer_texture_ids[i]=found->second;continue;
+        }
+        const auto raw=archive.read(key);
+        auto t=key.ends_with(".tga")?decode_tga(raw):decode_dds(raw);
+        bytes+=t.rgba.size();
+        if(bytes>64ULL*1024*1024)throw std::runtime_error("Terrain material texture budget exceeded");
+        const auto id=out.textures.size();
+        ids.emplace(key,id);out.layer_texture_ids[i]=id;
+        out.paths.push_back(key);out.textures.push_back(std::move(t));
+    }
+    return out;
 }
 RegionScene load_building_region(Archive& archive,std::string_view wld,std::string_view ground,
                                  TerrainPatch region,std::string_view model_root,std::string_view texture_root){
