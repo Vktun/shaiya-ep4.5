@@ -69,4 +69,27 @@ with tempfile.TemporaryDirectory() as directory:
     call("wld-materials",field[:-1],1)
     bad=bytearray(field);bad[26]=2
     call("wld-materials",bytes(bad),1)
-print("DDS, plain Monster.SData and WLD material fixtures passed.")
+    def material_call(entries,code=0):
+        blob=b"";records=b""
+        for filename,payload in entries:
+            records+=name(filename)+struct.pack("<QII",len(blob),len(payload),0)
+            blob+=payload
+        saf.write_bytes(blob)
+        sah.write_bytes(b"SAH"+u32(0)+u32(len(entries))+b"\0"*40+name("")+u32(len(entries))+records+u32(0)+b"\0"*8)
+        result=subprocess.run([str(exe),str(sah),str(saf),"terrain-textures","map.wld","-"],capture_output=True,timeout=5)
+        assert result.returncode==code,(result.returncode,result.stderr)
+        return result.stdout
+    material_field=b"FLD\0"+u32(4)+b"\0"*18+bytes([0,1,2,255,0,1,2,0,255])+u32(4)
+    material_field+=layer(b"GRASS.TGA",4,b"")+layer(b"grass.tga",4,b"")+layer(b"rock.tga",8,b"")+layer(b"unused.tga",8,b"")
+    material_entries=[("map.wld",material_field),("grass.tga",tga(1,1,2,24,0x20,r)),("grass.dds",dds(2,2,b"DXT1",red)),("rock.dds",dds(2,2,b"DXT1",red))]
+    report=material_call(material_entries)
+    assert b"Terrain textures=2" in report
+    assert b"layer=0 texture=0 width=1 height=1" in report
+    assert b"layer=1 texture=0 width=1 height=1" in report
+    assert b"layer=2 texture=1 width=2 height=2" in report
+    assert b"layer=3 " not in report
+    material_call(material_entries[:-1],1)
+    corrupt=material_entries.copy()
+    corrupt[1]=("grass.tga",b"invalid")
+    material_call(corrupt,1)
+print("DDS, TGA, Monster.SData and WLD material fixtures passed.")
