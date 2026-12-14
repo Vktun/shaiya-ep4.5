@@ -149,3 +149,13 @@ target_link_libraries(ep45-reference-vertical_world_inventory_session-test PRIVA
 add_executable(ep45-reference-vertical_world_inventory_quest-test "${REFERENCE}/tests/vertical_world_inventory_quest_unit.cpp")
 target_include_directories(ep45-reference-vertical_world_inventory_quest-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-vertical_world_inventory_quest-test PRIVATE eternity_world eternity_quest_start_items_actor)
+
+# Equipment borrow integration and original equipment/durability oracles.
+add_executable(ep45-skill-equipment-binding-test skill_equipment_binding_test.cpp)
+target_include_directories(ep45-skill-equipment-binding-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-skill-equipment-binding-test PRIVATE ep45-live-world)
+foreach(equipment_case IN ITEMS equipment equipment_remove user_skill_runtime_equipment)
+    add_executable(ep45-reference-${equipment_case}-test "${REFERENCE}/tests/${equipment_case}_unit.cpp")
+    target_include_directories(ep45-reference-${equipment_case}-test PRIVATE "${REFERENCE}/tests")
+    target_link_libraries(ep45-reference-${equipment_case}-test PRIVATE eternity_game)
+endforeach()
