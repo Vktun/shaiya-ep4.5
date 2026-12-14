@@ -1,0 +1,46 @@
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+
+exe = pathlib.Path(sys.argv[1]).resolve(strict=True)
+def u32(n): return struct.pack("<I", n)
+def name(s):
+    b=s.encode("ascii")+b"\0"
+    return u32(len(b))+b
+def dds(w,h,fmt,payload,mips=1):
+    a=bytearray(128);a[:4]=b"DDS "
+    def put(p,v): struct.pack_into("<I",a,p,v)
+    put(4,124);put(8,0x1007|(0x20000 if mips>1 else 0));put(12,h);put(16,w);put(28,mips)
+    put(76,32);put(108,0x1000)
+    if fmt in (b"DXT1",b"DXT3",b"DXT5"):
+        put(80,4);a[84:88]=fmt
+    else:
+        put(80,0x41);put(88,32);put(92,0xff0000);put(96,0xff00);put(100,0xff);put(104,0xff000000)
+    return bytes(a)+payload
+
+with tempfile.TemporaryDirectory() as directory:
+    root=pathlib.Path(directory);sah=root/"data.sah";saf=root/"data.saf"
+    def call(command,blob,code=0):
+        saf.write_bytes(blob)
+        record=name("asset")+struct.pack("<QII",0,len(blob),0)
+        sah.write_bytes(b"SAH"+u32(0)+u32(1)+b"\0"*40+name("")+u32(1)+record+u32(0)+b"\0"*8)
+        r=subprocess.run([str(exe),str(sah),str(saf),command,"asset"],capture_output=True,timeout=5)
+        assert r.returncode==code,(command,r.returncode,r.stderr)
+        return r.stdout
+    red=struct.pack("<HHI",0xf800,0,0)
+    assert call("dds-rgba",dds(3,2,b"DXT1",red))==bytes([255,0,0,255])*6
+    transparent=struct.pack("<HHI",0,0xffff,0xffffffff)
+    assert call("dds-rgba",dds(4,4,b"DXT1",transparent))==b"\0"*64
+    assert call("dds-rgba",dds(4,4,b"DXT3",b"\x88"*8+red))==bytes([255,0,0,136])*16
+    assert call("dds-rgba",dds(4,4,b"DXT5",bytes([200,10])+b"\0"*6+red))==bytes([255,0,0,200])*16
+    assert call("dds-rgba",dds(1,1,b"BGRA",bytes([1,2,3,4])))==bytes([3,2,1,4])
+    assert b"mips=2" in call("dds-info",dds(4,4,b"DXT1",red+red,2))
+    for bad in (dds(4,4,b"DXT1",red[:-1]),dds(4097,1,b"DXT1",red),dds(4,4,b"DXT1",red,2),b"DDS "):
+        call("dds-info",bad,1)
+    body=name("FixtureMob")+struct.pack("<hhBiBBB",12,3,1,100,0,2,4)+b"\0"*19
+    assert b"row=0 model=12 level=3 hp=100 ai=1 size=2 element=4" in call("monster-info",u32(1)+body)
+    for bad in (u32(1)+body[:-1],u32(2)+body,u32(1)+body+b"\0",b"0001CBCEBC5B2784D3FC9A2A9DB84D1C3FEB6E99"+b"\0"*24):
+        call("monster-info",bad,1)
+print("DDS pixel and plain Monster.SData fixtures passed.")
