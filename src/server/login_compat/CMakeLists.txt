@@ -249,3 +249,10 @@ target_link_libraries(ep45-reference-mob_applied_skills_time_damage-test PRIVATE
 add_executable(ep45-reference-mob_applied_skills_catalog_lifecycle-test "${REFERENCE}/tests/mob_applied_skills_catalog_lifecycle_unit.cpp")
 target_include_directories(ep45-reference-mob_applied_skills_catalog_lifecycle-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-mob_applied_skills_catalog_lifecycle-test PRIVATE eternity_game)
+
+# Pinned original mob idle, combat, actor and death regression fixtures.
+foreach(mob_case IN ITEMS vertical_mobs vertical_mobs_actor vertical_mobs_cursor mob_ai_states_combat mob_targeting_lifecycle_death)
+    add_executable(ep45-reference-${mob_case}-test "${REFERENCE}/tests/${mob_case}_unit.cpp")
+    target_include_directories(ep45-reference-${mob_case}-test PRIVATE "${REFERENCE}/tests")
+    target_link_libraries(ep45-reference-${mob_case}-test PRIVATE eternity_game)
+endforeach()
