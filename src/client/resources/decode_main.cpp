@@ -18,9 +18,22 @@
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
     const bool region=argc==12&&std::string_view(argv[3])=="region-info";
-    if(argc!=5&&!region){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
+    const bool materials=argc==6&&std::string_view(argv[3])=="terrain-textures";
+    if(argc!=5&&!region&&!materials){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | terrain-textures WLD TEXTURE_ROOT | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);
+        if(materials){
+            const auto terrain=Terrain::decode(a.read(argv[4]));
+            const auto loaded=load_terrain_materials(a,terrain,argv[5]);
+            std::cout<<"Terrain textures="<<loaded.textures.size()<<'\n';
+            for(std::size_t i=0;i<loaded.layer_texture_ids.size();++i){
+                const auto id=loaded.layer_texture_ids[i];
+                if(id==TerrainMaterials::no_texture)continue;
+                const auto& t=loaded.textures.at(id);
+                std::cout<<"layer="<<i<<" texture="<<id<<" width="<<t.width<<" height="<<t.height<<'\n';
+            }
+            return std::cout?0:1;
+        }
         if(region){
             auto number=[](std::string_view text){
                 std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
