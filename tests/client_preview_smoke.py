@@ -24,9 +24,16 @@ with tempfile.TemporaryDirectory() as tmp:
     rec=lambda p,o,n:name(p)+struct.pack("<QII",o,n,0)
     sah.write_bytes(b"SAH"+u32(0)+u32(2)+b"\0"*40+name("")+u32(2)+
         rec("triangle.3do",0,len(mesh))+rec("fixture.dds",len(mesh),len(texture))+u32(0)+b"\0"*8)
-    result=subprocess.run([str(exe),str(sah),str(saf),"3do","triangle.3do","fixture.dds"],
+    viewer=len(sys.argv)>2 and sys.argv[2]=="viewer"
+    args=[str(exe),str(sah),str(saf),"3do","triangle.3do","fixture.dds"]
+    if viewer: args.append("--smoke")
+    result=subprocess.run(args,
                           capture_output=True,timeout=25)
     assert result.returncode==0,result.stderr
+    if viewer:
+        assert b"Viewer presented 2 frames" in result.stdout,result.stdout
+        print("Win32 viewer window, swap chain, camera and resize smoke passed.")
+        sys.exit(0)
     header=b"P6\n128 128\n255\n"
     assert result.stdout.startswith(header)
     rgb=result.stdout[len(header):]

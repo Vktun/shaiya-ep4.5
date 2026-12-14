@@ -45,3 +45,10 @@ ep45-client-preview.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/
 ## WLD 地表地形前缀（FLD）
 
 `ep45-client-decode SAH SAF wld-info PATH` 读取授权资源包中的 FLD WLD 地形段：地图边长、(size/2+1)² 个16位高度、相同数量的纹理索引、定长纹理/脚步音字段与 tile size。依据固定 Parsec MIT Wld/WldTerrainLayer 及 shStudio MapHeight 的字段布局交叉核对；独立实现，不复制素材。按参考编辑器采用有符号 SHORT、Y=raw×0.015−200，X 为外层、Z 为内层，2单位间距。bilinear preview_height 仅预览，不是原版碰撞、三角面插值或角色移动规则。严格偶数地图边长2..8192、有限 tile size、纹理索引及255 sentinel、截断/越界验证；不支持 DUN、未知格式或后续对象/水面/天空段，明确报告未解析字节数。全部测试为合成资源，真实 EP4.5 WLD 与高度解释待实物核对。
+
+## Win32 交互式模型预览
+
+```powershell
+ep45-client-viewer.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/example.dds
+``
+左键拖动旋转、滚轮缩放、R 复位、Esc 退出；窗口大小变化重建交换链目标及深度缓冲，最小化时不绘制。复用离屏 MeshDraw，使用 WARP 软件设备、原始模型和纹理；相机为诊断正交投影，非原版游戏相机，不改变源文件。新增 --smoke 执行真实窗口两次 Present、相机和 resize；原有离屏像素测试继续验证共享 GPU 通路，跨平台相机测试验证宽高比及输入。CI 尚待执行；未提供真实授权素材，非完整游戏窗口，不含灯光、动画、场景连接或 UI。

@@ -9,6 +9,7 @@
 #include "archive.hpp"
 #include "mesh.hpp"
 #include "texture.hpp"
+#include "mesh_draw.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -20,10 +21,8 @@ using Microsoft::WRL::ComPtr;
 using namespace ep45::client::resources;
 namespace {
 constexpr UINT width=128,height=128;
-void check(HRESULT hr,const char* operation){
-    if(FAILED(hr))throw std::runtime_error(std::string(operation)+" HRESULT="+std::to_string(static_cast<unsigned long>(hr)));
-}
-struct Vertex {float x,y,z,u,v;};
+using ep45::client::render::check;
+using Vertex=ep45::client::render::ProjectedVertex;
 std::vector<Vertex> fit(const Mesh& mesh){
     if(mesh.vertices.empty()||mesh.indices.empty())throw std::runtime_error("Empty mesh");
     std::array<double,3> lo{},hi{};
@@ -43,23 +42,6 @@ std::vector<Vertex> fit(const Mesh& mesh){
     }
     return result;
 }
-constexpr char shader[]=R"(
-struct VertexInput { float3 position : POSITION; float2 uv : TEXCOORD0; };
-struct PixelInput { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
-PixelInput vs_main(VertexInput v) {
-    PixelInput p; p.position = float4(v.position,1); p.uv=v.uv; return p;
-}
-Texture2D diffuse : register(t0);
-SamplerState texture_sampler : register(s0);
-float4 ps_main(PixelInput p) : SV_TARGET { return diffuse.Sample(texture_sampler,p.uv); }
-)";
-ComPtr<ID3DBlob> compile(const char* entry,const char* profile){
-    ComPtr<ID3DBlob> code,errors;
-    const auto hr=D3DCompile(shader,sizeof(shader)-1,"ep45-preview",nullptr,nullptr,entry,profile,
-        D3DCOMPILE_ENABLE_STRICTNESS,0,&code,&errors);
-    if(FAILED(hr)&&errors)std::cerr.write(static_cast<const char*>(errors->GetBufferPointer()),static_cast<std::streamsize>(errors->GetBufferSize()));
-    check(hr,"Compile preview shader");return code;
-}
 std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture){
     const auto vertices=fit(mesh);
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
@@ -74,48 +56,8 @@ std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture){
     auto depth_desc=td;depth_desc.Format=DXGI_FORMAT_D24_UNORM_S8_UINT;depth_desc.BindFlags=D3D11_BIND_DEPTH_STENCIL;
     ComPtr<ID3D11Texture2D> depth;check(device->CreateTexture2D(&depth_desc,nullptr,&depth),"Create depth texture");
     ComPtr<ID3D11DepthStencilView> dsv;check(device->CreateDepthStencilView(depth.Get(),nullptr,&dsv),"Create depth view");
-    auto texdesc=td;texdesc.Width=texture.width;texdesc.Height=texture.height;texdesc.Usage=D3D11_USAGE_IMMUTABLE;
-    texdesc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA pixels{};pixels.pSysMem=texture.rgba.data();pixels.SysMemPitch=texture.width*4;
-    ComPtr<ID3D11Texture2D> diffuse;check(device->CreateTexture2D(&texdesc,&pixels,&diffuse),"Upload DDS top mip");
-    ComPtr<ID3D11ShaderResourceView> srv;check(device->CreateShaderResourceView(diffuse.Get(),nullptr,&srv),"Create texture view");
-    D3D11_SAMPLER_DESC sd{};sd.Filter=D3D11_FILTER_MIN_MAG_MIP_POINT;
-    sd.AddressU=sd.AddressV=sd.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;sd.MaxAnisotropy=1;
-    sd.ComparisonFunc=D3D11_COMPARISON_NEVER;sd.MaxLOD=D3D11_FLOAT32_MAX;
-    ComPtr<ID3D11SamplerState> sampler;check(device->CreateSamplerState(&sd,&sampler),"Create sampler");
-    const auto vs_code=compile("vs_main","vs_5_0"),ps_code=compile("ps_main","ps_5_0");
-    ComPtr<ID3D11VertexShader> vs;ComPtr<ID3D11PixelShader> ps;
-    check(device->CreateVertexShader(vs_code->GetBufferPointer(),vs_code->GetBufferSize(),nullptr,&vs),"Create vertex shader");
-    check(device->CreatePixelShader(ps_code->GetBufferPointer(),ps_code->GetBufferSize(),nullptr,&ps),"Create pixel shader");
-    const D3D11_INPUT_ELEMENT_DESC elements[]={
-        {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0},
-        {"TEXCOORD",0,DXGI_FORMAT_R32G32_FLOAT,0,12,D3D11_INPUT_PER_VERTEX_DATA,0}};
-    ComPtr<ID3D11InputLayout> layout;
-    check(device->CreateInputLayout(elements,2,vs_code->GetBufferPointer(),vs_code->GetBufferSize(),&layout),"Create input layout");
-    auto buffer=[&](const void* data,UINT bytes,UINT binding){
-        D3D11_BUFFER_DESC bd{};bd.ByteWidth=bytes;bd.Usage=D3D11_USAGE_IMMUTABLE;bd.BindFlags=binding;
-        D3D11_SUBRESOURCE_DATA initial{};initial.pSysMem=data;
-        ComPtr<ID3D11Buffer> result;check(device->CreateBuffer(&bd,&initial,&result),"Upload mesh buffer");return result;
-    };
-    auto vb=buffer(vertices.data(),static_cast<UINT>(vertices.size()*sizeof(Vertex)),D3D11_BIND_VERTEX_BUFFER);
-    auto ib=buffer(mesh.indices.data(),static_cast<UINT>(mesh.indices.size()*sizeof(std::uint16_t)),D3D11_BIND_INDEX_BUFFER);
-    D3D11_RASTERIZER_DESC rd{};rd.FillMode=D3D11_FILL_SOLID;rd.CullMode=D3D11_CULL_NONE;rd.DepthClipEnable=TRUE;
-    ComPtr<ID3D11RasterizerState> raster;check(device->CreateRasterizerState(&rd,&raster),"Create raster state");
-    ID3D11RenderTargetView* targets[]={rtv.Get()};
-    context->OMSetRenderTargets(1,targets,dsv.Get());
-    const float clear[4]={0,0,0,1};
-    context->ClearRenderTargetView(rtv.Get(),clear);
-    context->ClearDepthStencilView(dsv.Get(),D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,1,0);
-    D3D11_VIEWPORT viewport{0,0,float(width),float(height),0,1};
-    context->RSSetViewports(1,&viewport);context->RSSetState(raster.Get());
-    UINT stride=sizeof(Vertex),offset=0;ID3D11Buffer* buffers[]={vb.Get()};
-    context->IASetInputLayout(layout.Get());context->IASetVertexBuffers(0,1,buffers,&stride,&offset);
-    context->IASetIndexBuffer(ib.Get(),DXGI_FORMAT_R16_UINT,0);context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    context->VSSetShader(vs.Get(),nullptr,0);context->PSSetShader(ps.Get(),nullptr,0);
-    ID3D11ShaderResourceView* views[]={srv.Get()};ID3D11SamplerState* samplers[]={sampler.Get()};
-    context->PSSetShaderResources(0,1,views);context->PSSetSamplers(0,1,samplers);
-    context->DrawIndexed(static_cast<UINT>(mesh.indices.size()),0,0);
-    context->OMSetRenderTargets(0,nullptr,nullptr);
+    ep45::client::render::MeshDraw pipeline(device.Get(),mesh,texture);
+    pipeline.draw(context.Get(),rtv.Get(),dsv.Get(),width,height,vertices);
     auto staging_desc=td;staging_desc.Usage=D3D11_USAGE_STAGING;staging_desc.BindFlags=0;staging_desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
     ComPtr<ID3D11Texture2D> staging;check(device->CreateTexture2D(&staging_desc,nullptr,&staging),"Create readback texture");
     context->CopyResource(staging.Get(),target.Get());
