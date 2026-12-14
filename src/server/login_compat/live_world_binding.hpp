@@ -36,7 +36,8 @@ struct SelectionInputs {
     std::shared_ptr<eternity::game::PointItemPool> points;
 };
 
-// Root must already be running, with all real services bound. The caller
+// Root must be running unless preparing a fresh offline endpoint.
+// Do not start the prepared transport until root.start() succeeds. The caller
 // retains root, owner, transport and both executors through shutdown. Creating
 // a listener does not advertise a realm or call start().
 std::shared_ptr<eternity::net::WorldServer> bind_live_transport(
@@ -45,5 +46,5 @@ std::shared_ptr<eternity::net::WorldServer> bind_live_transport(
     const std::shared_ptr<eternity::session::Registry>& network,
     eternity::net::WorldServerOptions options,
     eternity::net::LoadCharacters roster, eternity::net::DispatchCharacter commands,
-    SelectionInputs selection);
+    SelectionInputs selection, bool prepare_offline=false);
 }

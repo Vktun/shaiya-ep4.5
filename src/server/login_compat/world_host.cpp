@@ -105,4 +105,24 @@ PreparedWorldHost prepare_world_host(Root::Strand strand,WorldHostInputs p){
     return {std::move(owner),std::move(root),std::move(r),std::move(p.network),
             std::move(selection),std::move(roster),std::move(dispatch)};
 }
+void start_prepared_host(asio::io_context& socket_io,Root::Strand strand,
+    PreparedWorldHost& host,const std::shared_ptr<eternity::auth::RealmDirectory>& realms,
+    eternity::net::WorldServerOptions options,std::shared_ptr<eternity::net::WorldServer>& transport){
+    if(!host.resources||!host.root||!host.owner||!host.network)
+        throw std::invalid_argument("Missing prepared host");
+    start_live_endpoint(socket_io,std::move(strand),host.root,host.owner,host.network,realms,
+        std::move(options),host.roster,host.commands,host.selection,transport);
+}
+std::unique_ptr<LiveWorldShutdown> take_host_shutdown(Root::Strand strand,PreparedWorldHost& host,
+    std::shared_ptr<eternity::net::LoginServer>& login,
+    std::shared_ptr<eternity::net::WorldServer>& world,
+    const std::shared_ptr<eternity::auth::RealmDirectory>& realms,LiveShutdownInputs inputs){
+    auto drain=std::make_unique<LiveWorldShutdown>(std::move(strand),host.root,host.owner,login,
+        world,realms,std::move(inputs));
+    // Retain the coordinator before begin() can attempt a throwing fence.
+    host.root.reset();host.owner.reset();host.roster={};host.commands={};
+    host.resources.reset();host.network.reset();host.selection={};
+    login.reset();world.reset();
+    return drain;
+}
 }

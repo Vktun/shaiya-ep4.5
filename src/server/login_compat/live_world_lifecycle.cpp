@@ -26,11 +26,11 @@ void start_live_endpoint(asio::io_context& socket_io,Root::Strand strand,
     if(&root->admission()!=&owner->world()||!owner->registry().matches_network_binding(network,options.realm)||
        owner->registry().admission_closed()||root->world_send_running())
         throw std::logic_error("Live root owner mismatch or already started");
-    if(!root->start())throw std::runtime_error("Real WorldRoot startup did not complete");
-    // Assign before start(): a throwing/partial listener start must retain
-    // the actual transport for cleanup, not discard it in a local temporary.
+    // Bind the listener before activating world timers and zones. No accepts
+    // run until transport.start(). Retain the real transport on partial start.
     transport=bind_live_transport(socket_io,strand,root,owner,network,std::move(options),
-        std::move(roster),std::move(commands),std::move(selection));
+        std::move(roster),std::move(commands),std::move(selection),true);
+    if(!root->start())throw std::runtime_error("Real WorldRoot startup did not complete");
     transport->start();
     // start() posts socket work, not a verified online handshake. The realm
     // remains offline; publication requires a separate actual readiness gate.
@@ -41,16 +41,16 @@ LiveWorldShutdown::LiveWorldShutdown(Root::Strand strand,const std::shared_ptr<R
     std::shared_ptr<net::WorldServer> world,std::shared_ptr<auth::RealmDirectory> realms,
     LiveShutdownInputs inputs)
     :strand_(std::move(strand)),owner_(owner),root_(root),login_(std::move(login)),
-     world_(std::move(world)),realms_(std::move(realms)),inputs_(std::move(inputs)){
+     world_(std::move(world)),realms_(std::move(realms)),inputs_(std::move(inputs)), sockets_(static_cast<bool>(world_)){
     require_strand();
-    if(!root_||!owner_||!login_||!world_||!realms_||!inputs_.external_producers_fenced||
+    if(!root_||!owner_||!login_||!realms_||!inputs_.external_producers_fenced||
        !inputs_.socket_quiescent||inputs_.trackers.empty())
         throw std::invalid_argument("Incomplete live shutdown dependencies");
     for(const auto& tracker:inputs_.trackers)
         if(!tracker)throw std::invalid_argument("Missing live DB tracker");
     if(&root_->admission()!=&owner_->world()||
-       !owner_->registry().matches_network_binding(world_->network_registry(),world_->realm())||
-       world_->owner_identity()!=owner_->registry().owner_identity())
+       (world_&&(!owner_->registry().matches_network_binding(world_->network_registry(),world_->realm())||
+       world_->owner_identity()!=owner_->registry().owner_identity())))
         throw std::logic_error("Live shutdown owner mismatch");
 }
 void LiveWorldShutdown::require_strand()const{
@@ -73,7 +73,7 @@ void LiveWorldShutdown::poll_transport(){
     (void)sockets_.request(Endpoint::login,[&]{
         login_->stop([receipts]{receipts->login.store(true,std::memory_order_release);});
     });
-    (void)sockets_.request(Endpoint::world,[&]{
+    if(world_)(void)sockets_.request(Endpoint::world,[&]{
         world_->stop([receipts](bool ok){receipts->world.store(ok?1U:2U,std::memory_order_release);});
     });
     if(receipts->login.load(std::memory_order_acquire))sockets_.report(Endpoint::login,true);
@@ -87,7 +87,7 @@ void LiveWorldShutdown::poll_transport(){
             if(login_->pending_replacement_disconnects())login_->retry_replacement_disconnects();
             if(login_->authentication_drain_error())login_->retry_authentication_drain();
         }
-        if(sockets_.state(Endpoint::world)==State::pending){
+        if(world_&&sockets_.state(Endpoint::world)==State::pending){
             if(world_->pending_close_submissions())world_->retry_close_submissions();
             if(world_->pending_close_notifications())world_->retry_close_notifications();
             if(world_->pending_retained_lookup_delivery_failures())world_->retry_retained_lookup_delivery_failures();

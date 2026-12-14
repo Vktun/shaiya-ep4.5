@@ -57,4 +57,17 @@ struct PreparedWorldHost {
 // realm publication or gameplay readiness assertion. The caller must retain
 // the graph through the real lifecycle and release external aliases on drain.
 PreparedWorldHost prepare_world_host(Root::Strand,WorldHostInputs);
+
+// Start the actual prepared host, keeping realm offline. On failure retain
+// host and any constructed transport for the actual shutdown procedure.
+void start_prepared_host(asio::io_context&,Root::Strand,PreparedWorldHost&,
+    const std::shared_ptr<eternity::auth::RealmDirectory>&,
+    eternity::net::WorldServerOptions,std::shared_ptr<eternity::net::WorldServer>&);
+
+// Transfer existing aliases only after shutdown coordinator construction
+// succeeds. Retain returned coordinator before calling begin() and poll().
+std::unique_ptr<LiveWorldShutdown> take_host_shutdown(Root::Strand,PreparedWorldHost&,
+    std::shared_ptr<eternity::net::LoginServer>&,
+    std::shared_ptr<eternity::net::WorldServer>&,
+    const std::shared_ptr<eternity::auth::RealmDirectory>&,LiveShutdownInputs);
 }

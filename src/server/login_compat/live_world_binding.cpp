@@ -47,7 +47,7 @@ std::shared_ptr<net::WorldServer> bind_live_transport(
     asio::io_context& socket_io, Root::Strand strand,
     const std::shared_ptr<Root>& root, const std::shared_ptr<SessionOwner>& owner,
     const std::shared_ptr<session::Registry>& network, net::WorldServerOptions options,
-    net::LoadCharacters roster, net::DispatchCharacter commands, SelectionInputs selection) {
+    net::LoadCharacters roster, net::DispatchCharacter commands, SelectionInputs selection, bool prepare_offline) {
     if (!strand.running_in_this_thread() || !root || !owner || !network ||
         !roster || !commands || !selection.database_id || !selection.inventory ||
         !selection.skills || !selection.quests || !selection.points)
@@ -56,7 +56,8 @@ std::shared_ptr<net::WorldServer> bind_live_transport(
         (selection.database.server != "127.0.0.1" && selection.database.server != "localhost"))
         throw std::invalid_argument("Only isolated loopback test endpoints are supported");
     auto& registry = owner->registry();
-    if (!root->world_send_running() || &root->admission() != &owner->world() ||
+    if ((prepare_offline ? (!root->world_accepts_initialization() || root->world_send_running())
+                         : !root->world_send_running()) || &root->admission() != &owner->world() ||
         !registry.matches_network_binding(network, options.realm) ||
         registry.admission_closed())
         throw std::logic_error("World root or network owner mismatch, or world not running");

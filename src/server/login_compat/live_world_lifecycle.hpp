@@ -30,6 +30,8 @@ struct LiveShutdownInputs {
     std::function<bool()> socket_quiescent;
 };
 
+// Null WorldServer is permitted only if listener construction never completed.
+// The actual login transport still must drain.
 // Retain this object and all real service dependencies until complete. Poll
 // on the world strand, with both transport and DB executors still running.
 // Blocked means retain owners for explicit recovery, not safe destruction.
@@ -63,7 +65,7 @@ private:
     std::shared_ptr<eternity::auth::RealmDirectory> realms_;
     LiveShutdownInputs inputs_;
     std::shared_ptr<Receipts> receipts_=std::make_shared<Receipts>();
-    runtime::TransportDrain sockets_{true};
+    runtime::TransportDrain sockets_;
     runtime::WorldShutdownOrder order_;
 };
 }
