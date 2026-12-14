@@ -17,6 +17,8 @@ RetainedSoulWorld::RetainedSoulWorld(Root::Strand strand,std::weak_ptr<SessionOw
        !p_.blessing_reduction||!p_.bind_scratch||!p_.ultimate_item_soul)
         throw std::invalid_argument("Incomplete real soul owners");
     check(actor_);
+    if(!p_.lifecycle->uses_assets(*p_.assets)||&p_.lifecycle->player(actor_)!=p_.player.get())
+        throw std::logic_error("Soul and death lifecycle owners differ");
 }
 bool RetainedSoulWorld::matches(game::VerticalWorldSession& s)const noexcept{
     return &s==&session_&&s.world_user()&&&s.world_user()->actor==&actor_&&p_.lifecycle->matches(s);

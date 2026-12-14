@@ -19,9 +19,11 @@ game::Actor& checked_actor(const Root::Strand& strand,game::VerticalWorldSession
 }
 }
 RetainedDeathLifecycle::RetainedDeathLifecycle(Root::Strand strand,
-    game::VerticalWorldSession& session,std::shared_ptr<ZoneObjectPools> pools)
-    :strand_(std::move(strand)),session_(session),actor_(checked_actor(strand_,session)),pools_(std::move(pools)){
-    if(!pools_)throw std::invalid_argument("Missing world corpse owner");
+    game::VerticalWorldSession& session,std::shared_ptr<ZoneObjectPools> pools,
+    std::shared_ptr<const game::WorldAssets> assets,std::shared_ptr<game::WorldNativeSendPorts> send)
+    :strand_(std::move(strand)),session_(session),actor_(checked_actor(strand_,session)),pools_(std::move(pools)),
+     assets_(std::move(assets)),send_(std::move(send)){
+    if(!pools_||!assets_||!send_)throw std::invalid_argument("Missing world lifecycle owners");
 }
 bool RetainedDeathLifecycle::matches(game::VerticalWorldSession& session)const noexcept{
     return &session_==&session&&session.world_user()&&&session.world_user()->actor==&actor_;
@@ -30,6 +32,56 @@ void RetainedDeathLifecycle::require_actor(const game::Actor& actor)const{
     if(!strand_.running_in_this_thread()||&actor!=&actor_||!matches(session_)||
        actor.account_id()!=session_.account_id()||!actor.death_metadata_bound())
         throw std::logic_error("Foreign lifecycle Actor");
+}
+// Original rebirth callbacks read this subject again after source leave.
+// In-zone values come from the actual grid. During the retained waiting
+// transition, use only the destination already published by admission.
+game::GameLogSubject RetainedDeathLifecycle::subject(const game::Actor& a)const{
+    require_actor(a);
+    const auto& core=player(a);
+    const auto& admission=session_.admission();
+    const auto& entry=session_.zone_entry();
+    if(core.user_id!=a.account_id()||core.character.id!=a.id()||
+       core.character.level!=a.status().level||entry.character_id!=a.id()||
+       entry.map!=admission.map||!assets_->maps.find(admission.map))
+        throw std::logic_error("Foreign lifecycle core or map");
+    game::UserPosition position;
+    if(a.status().in_zone){
+        auto* zone=admission.zone;
+        if(admission.location!=4||!entry.bound||!zone||!zone->users||
+           zone->map!=assets_->maps.find(admission.map)||zone->users->find_actor(a.id())!=&a)
+            throw std::logic_error("Lifecycle lost live grid");
+        auto value=zone->users->position(a.id());
+        if(!value)throw std::logic_error("Lifecycle lost live position");
+        position=*value;
+    }else{
+        if(entry.bound|| (admission.location!=2&&admission.location!=3)||
+           (admission.location==2&&admission.zone)||
+           (admission.location==3&&(!admission.zone||
+             admission.zone->map!=assets_->maps.find(admission.map))))
+            throw std::logic_error("Lifecycle has no published waiting destination");
+        position=entry.position;
+    }
+    if(!std::isfinite(position.x)||!std::isfinite(position.y)||!std::isfinite(position.z))
+        throw std::logic_error("Invalid live lifecycle position");
+    return {a.account_id(),a.id(),core.experience,session_.username(),
+            core.character.name,a.status().level,admission.map,position};
+}
+bool RetainedDeathLifecycle::map_present(std::int32_t target){
+    if(!strand_.running_in_this_thread())throw std::logic_error("Lifecycle outside world strand");
+    // Reject out-of-domain native pointers rather than guessing their contents.
+    return target>=0&&target<=65535&&assets_->maps.find(static_cast<std::uint16_t>(target))!=nullptr;
+}
+void RetainedDeathLifecycle::send_cell_view(game::Actor& a,const eternity::net::Packet& packet){
+    require_actor(a);
+    const auto& admission=session_.admission();
+    auto* zone=admission.zone;
+    if(admission.location!=4||!a.status().in_zone||!zone||!zone->users||
+       zone->map!=assets_->maps.find(admission.map)||zone->users->find_actor(a.id())!=&a)
+        throw std::logic_error("Rebirth view lost actual zone");
+    auto cell=zone->users->cell(a.id());
+    if(!cell)throw std::logic_error("Rebirth view lost actual cell");
+    send_zone_cell_view(*zone,*cell,packet,*send_);
 }
 game::ActorDeathMetadata& RetainedDeathLifecycle::metadata(game::Actor& actor)noexcept{
     // Upstream Death reads these references inside noexcept projection reads.

@@ -280,3 +280,11 @@ add_executable(ep45-world-resource-check world_resource_check_main.cpp)
 target_link_libraries(ep45-world-resource-check PRIVATE ep45-live-world ep45-map-bootstrap)
 # Resource loader also references the existing map preflight in whole-archive.
 target_link_libraries(ep45-live-world PUBLIC ep45-map-bootstrap)
+
+add_executable(ep45-reference-mob_drops_actor_rebirth_bridge-test "${REFERENCE}/tests/mob_drops_actor_rebirth_bridge_unit.cpp")
+target_include_directories(ep45-reference-mob_drops_actor_rebirth_bridge-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_drops_actor_rebirth_bridge-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_drops_actor_death_metadata-test "${REFERENCE}/tests/mob_drops_actor_death_metadata_unit.cpp")
+target_include_directories(ep45-reference-mob_drops_actor_death_metadata-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_drops_actor_death_metadata-test PRIVATE eternity_game)
