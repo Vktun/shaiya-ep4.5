@@ -3,6 +3,14 @@
 #include "terrain_mesh.hpp"
 #include "texture.hpp"
 namespace ep45::client::resources {
+struct TerrainMaterials {
+    // Index 255 is unassigned; unused entries also carry no_texture.
+    static constexpr std::size_t no_texture=static_cast<std::size_t>(-1);
+    std::vector<Texture> textures;
+    std::vector<std::string> paths;
+    std::vector<std::size_t> layer_texture_ids;
+};
+TerrainMaterials load_terrain_materials(Archive&,const Terrain&,std::string_view texture_root);
 struct RegionScene {
     std::vector<Mesh> meshes;
     std::vector<Texture> textures;
