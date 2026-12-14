@@ -26,3 +26,14 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 ## 死亡奖励验收扩展
 
 保留并行提交 c2d5cfe 的 MobRewardWorld。奖励前补充实际 ZoneUsers 中 Actor 指针一致性检查，不能只凭会话 registry 与 admission location 判断在线地图归属。授权 verify 脚本直接复用固定上游 experience_award、mob_quests、vertical_quests、mob_drops_range_delivery、mob_drops_delivery_bridge、zone_mob_deaths 六个测试及其原始 oracle，构建和执行均在显式授权路径。此为新增回归门禁，不等同本地 MobRewardWorld 全量测试，更不代表真实队伍、掉落、经验与任务闭环已经运行；尚未执行授权构建。
+
+## 怪物物品与金币掉落绑定
+
+`MobRewardWorld::drop_items` 已固定调用 `run_mob_loot`，由实际世界提供 `resolve_loot`。直接复用固定 Eternity 的 mob_drops.hpp / mob_drops_delivery.hpp / mob_drops_range.hpp，未复制上游实现。
+
+- MobLootTables 从同一个 WorldAssets 的原始 usp_Read_MobItems_R 结果加载十槽数据；MobMaxID_R + 1 由真实定义 owner 提供，拒绝非法行，不使用猜测掉落表。该表应在世界启动时加载一次；当前实现没有在线重载。
+- mob_loot 使用共享原版 RandomSource、同一只 MobRuntime 的 drop_random、共享 MobDropCatalog 限制与 sequence 数据。保留原始概率单位、任务物品条件、金币和掉落顺序；不额外掷骰。
+- deliver_mob_drop 使用实际共享 GroundItemPool、同一 RuntimeZone.items、原版 UID/日志/Actor inventory provider。沿用上游队伍分配、物品生成与地面广播；place_mob_drop_money 执行实际地面金币生成。若地面几何拒绝，释放上游返回的未链接对象并报错，不假装成功，也不可盲目重试整个死亡操作。
+- 对死亡用户与掉落用户、怪物模板与实际 zone、队伍成员顺序做一致性验证。队伍 cursor 必须是原始持久投影，禁止每次击杀重建；死亡回调中的锁和生命周期必须保持。当前成员不一致直接拒绝，需授权联调验证。
+- 尚需实际 MobLootRuntimeInputs resolver、原始 item grade/sequence catalog 初始化与更新、原始金币及任务物品字段、实际 quest eligibility / guild / money / UID / log owner、完整死亡广播和祭坛服务。真实客户端拾取及 SQL 回读未执行。
+- 已有并行提交 29bc218 的上游 range/delivery、delivery bridge 等授权测试门禁继续保留；独立 CI #71 已通过，但新掉落代码仍须授权编译和实际资源联调。
