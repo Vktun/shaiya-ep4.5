@@ -70,6 +70,8 @@ struct WorldExchange {
     Bytes choose_country(const Roster& roster,std::uint8_t country);
     Bytes create_character(const Roster& roster,const CreateCharacter& request);
     std::uint8_t accept_create(View payload);
+    Bytes select_character(const Roster& roster,std::uint8_t slot);
+    void finish_preparation();
     Bytes close_request();
 private:
     friend class LoginExchange;
@@ -77,7 +79,7 @@ private:
     CounterStream outbound_,inbound_;
     std::uint32_t uid_;
     Block token_;
-    enum class Stage { initial, claiming, roster, country_requested, creating, closed };
+    enum class Stage { initial, claiming, roster, country_requested, creating, preparing, prepared, closed };
     Stage stage_=Stage::initial;
     std::uint8_t requested_country_=2;
     bool creation_attempted_=false;

@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "entry.hpp"
 #include <charconv>
 #include <iostream>
 #include <stdexcept>
@@ -132,15 +133,17 @@ int main(int argc,char** argv){
     const std::string_view mode=argc>1?argv[1]:"";
     const bool create_mode=mode=="--create-test";
     const bool verify_mode=mode=="--verify-created";
-    const bool roster_mode=mode=="--roster"||create_mode||verify_mode;
-    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode)||(argc==10&&verify_mode))){
-        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only) | --verify-created LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT UID CHAR_ID NAME\n";
+    const bool select_mode=mode=="--select-test";
+    const bool roster_mode=mode=="--roster"||create_mode||verify_mode||select_mode;
+    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&mode=="--roster")||(argc==15&&create_mode)||(argc==10&&verify_mode)||(argc==6&&select_mode))){
+        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID | --select-test LOGIN_PORT WORLD_PORT REALM_ID SLOT | --create-test LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT FAMILY GROW HAIR FACE SIZE JOB SEX NAME (disposable local SQL only) | --verify-created LOGIN_PORT WORLD_PORT REALM_ID COUNTRY SLOT UID CHAR_ID NAME\n";
         return 2;
     }
     try{
         const auto port=parse_number(argv[2],1,65535);
         const auto world_port=roster_mode?parse_number(argv[3],1,65535):0;
         const auto selected=roster_mode?parse_number(argv[4],0,253):0;
+        const auto slot_index=select_mode?parse_number(argv[5],0,4):0;
         CreateCharacter create;
         std::uint8_t country=2;
         if(create_mode){
@@ -246,6 +249,19 @@ int main(int argc,char** argv){
             if(slot.id)std::cout<<" CharID="<<slot.id<<" level="<<slot.level<<" map="<<slot.map;
             else std::cout<<" empty";
             std::cout<<'\n';
+        }
+        if(select_mode){
+            world.send_packet(session->select_character(roster,static_cast<std::uint8_t>(slot_index)));
+            EntryPreparation preparation(roster.slots()[slot_index].id);
+            while(!preparation.complete()){
+                auto packet=world.packet();session->decrypt(packet);preparation.receive(packet);
+            }
+            session->finish_preparation();
+            const auto& c=preparation.character();
+            std::cout<<"Character preparation markers received. MaxHP="<<c.max_hp<<" MaxMP="<<c.max_mp
+                     <<" MaxSP="<<c.max_sp<<" Position="<<c.x<<','<<c.y<<','<<c.z
+                     <<" OtherPackets="<<preparation.other_packets()<<'\n';
+            // Stop before zone admission. Selection may have database effects.
         }
         world.send_packet(session->close_request());world.expect_close();
         std::cout<<"Five-slot roster received; world session closed. No map entry.\n";

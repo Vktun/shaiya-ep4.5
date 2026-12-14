@@ -49,15 +49,18 @@ def forward_out(conn, peer):
 mode = sys.argv[3] if len(sys.argv) > 3 else 'roster'
 creation = mode in ('create', 'reject')
 verification = mode in ('verify', 'verify-mismatch')
+selection = mode == 'select'
 with listener() as login, listener() as world:
     peer = subprocess.Popen([fixture, mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
-    args = [client, "--create-test" if creation else "--verify-created" if verification else "--roster", str(login.getsockname()[1]),
+    args = [client, "--create-test" if creation else "--verify-created" if verification else "--select-test" if selection else "--roster", str(login.getsockname()[1]),
             str(world.getsockname()[1]), "0"]
     if creation:
         args += ["0","2","0","1","1","2","3","0","0","FixtureHero"]
     if verification:
         args += ["1", "2", "42", "73", "FixtureHero"]
+    if selection:
+        args += ["2"]
     app = subprocess.Popen(args,
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True)
@@ -87,6 +90,10 @@ with listener() as login, listener() as world:
                 if mode != "reject":
                     for _ in range(5):
                         forward_out(conn, peer)
+            if selection:
+                forward_in(conn, peer)
+                for _ in range(7):
+                    forward_out(conn, peer)
             if mode != "verify-mismatch":
                 forward_in(conn, peer)
                 assert line(peer) == "CLOSE"
@@ -108,6 +115,8 @@ with listener() as login, listener() as world:
             assert "Five-slot roster received; world session closed" in stdout
             if creation:
                 assert "Creation response and refreshed roster verified" in stdout
+            if selection:
+                assert "Character preparation markers received. MaxHP=100 MaxMP=50 MaxSP=75" in stdout
             if verification:
                 assert "Fresh login roster identity and country verified" in stdout
         assert "Fixture123" not in stdout + stderr

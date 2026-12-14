@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "entry.hpp"
 #include <algorithm>
 #include <set>
 #include <stdexcept>
@@ -194,7 +195,7 @@ Bytes WorldExchange::take_claim(){
     stage_=Stage::claiming;return claim;
 }
 void WorldExchange::decrypt(std::span<std::uint8_t> p){
-    demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested,"World receive outside session");
+    demand(stage_==Stage::claiming||stage_==Stage::roster||stage_==Stage::creating||stage_==Stage::country_requested||stage_==Stage::preparing,"World receive outside session");
     inbound_.apply(p);
 }
 void WorldExchange::accept_greeting(View p){
@@ -223,8 +224,17 @@ std::uint8_t WorldExchange::accept_create(View p){
     stage_=Stage::roster;
     return p[2];
 }
+Bytes WorldExchange::select_character(const Roster& roster,std::uint8_t slot){
+    demand(stage_==Stage::roster&&!creation_attempted_,"Character selection not available");
+    auto packet=selection_request(roster,slot);
+    outbound_.apply(packet);stage_=Stage::preparing;return packet;
+}
+void WorldExchange::finish_preparation(){
+    demand(stage_==Stage::preparing,"No active character preparation");
+    stage_=Stage::prepared;
+}
 Bytes WorldExchange::close_request(){
-    demand(stage_==Stage::roster||stage_==Stage::country_requested,"World roster session not established");
+    demand(stage_==Stage::roster||stage_==Stage::country_requested||stage_==Stage::prepared,"World roster session not established");
     Bytes packet{2,0};outbound_.apply(packet);stage_=Stage::closed;return packet;
 }
 Bytes country_request(const Roster& roster,std::uint8_t country){
