@@ -131,4 +131,34 @@ with tempfile.TemporaryDirectory() as tmp:
     encrypted = b"0001CBCEBC5B2784D3FC9A2A9DB84D1C3FEB6E99"+b"\0"*24
     call("item", encrypted, False)
     call("skill", encrypted, False)
-print("Pinned Parsec ANI/MLT/MON/Monster/Item/Skill adapter smoke passed.")
+    result = call("npcskill", skill_data)
+    assert result["format"] == "NpcSkill.SData" and result["records"][4]["damageHP"] == 444
+    call("npcskill",skill_data[:-1],False)
+    # EP4 NPC/quest: merchant, 12 empty NPC groups, 65536 item links, one quest.
+    def plain_text(value):
+        return struct.pack("<i",len(value))+value
+    merchant = (struct.pack("<BhBiiii",1,12,2,5,10,20,0) +
+                plain_text(b"merchant")+plain_text(b"welcome") +
+                struct.pack("<iBB",1,1,7)+struct.pack("<ih",1,100)+struct.pack("<i",0))
+    links = struct.pack("<iHi",1,100,0) + b"\0"*(65535*8)
+    quest_fields = bytearray(87)
+    struct.pack_into("<HH",quest_fields,0,10,60)
+    struct.pack_into("<H",quest_fields,79,123)
+    quest_fields[81] = 5
+    reward = bytearray(26)
+    struct.pack_into("<II",reward,14,1000,200)
+    reward[22:24] = bytes([1,7])
+    quest = (struct.pack("<H",100)+name(b"quest")+name(b"summary")+quest_fields+
+             reward+bytes(52)+b"".join(plain_text(b"") for _ in range(7)))
+    npc_data = struct.pack("<i",1)+merchant+b"\0"*(12*4)+links+struct.pack("<i",1)+quest
+    result = call("npcquest",npc_data)
+    assert result["roundTrip"] and result["merchants"][0]["npc"]["typeId"] == 12
+    assert result["merchants"][0]["items"] == [{"itemType":1,"itemTypeId":7}]
+    assert result["itemLinks"] == [{"index":0,"start":[100],"end":[]}]
+    q = result["quests"][0]
+    assert q["id"] == 100 and q["minLevel"] == 10 and q["maxLevel"] == 60
+    assert q["requiredMobId1"] == 123 and q["requiredMobCount1"] == 5
+    assert q["results"][0]["exp"] == 1000 and q["results"][0]["money"] == 200
+    for bad in (npc_data[:-1],npc_data+b"\0",struct.pack("<i",2147483647),encrypted):
+        call("npcquest",bad,False)
+print("Pinned Parsec resource adapter smoke passed.")

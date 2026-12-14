@@ -8,11 +8,12 @@ using Parsec.Shaiya.Mon;
 using Parsec.Shaiya.Monster;
 using Parsec.Shaiya.Item;
 using Parsec.Shaiya.Skill;
+using Parsec.Shaiya.NpcQuest;
 
 // Local, read-only diagnostic adapter. Actual decoding is performed by Parsec.
-if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster" && args[0] != "item" && args[0] != "skill"))
+if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon" && args[0] != "monster" && args[0] != "item" && args[0] != "skill" && args[0] != "npcskill" && args[0] != "npcquest"))
 {
-    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster|item|skill PATH");
+    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon|monster|item|skill|npcskill|npcquest PATH");
     return 2;
 }
 try
@@ -93,7 +94,7 @@ try
             })
         }));
     }
-    else if (args[0] == "item" || args[0] == "skill")
+    else if (args[0] == "item" || args[0] == "skill" || args[0] == "npcskill")
     {
         if (Parsec.Shaiya.SData.SData.IsEncrypted(data))
             throw new InvalidDataException("Provide authorized plaintext SData");
@@ -147,7 +148,7 @@ try
                 throw new InvalidDataException("Skill.SData round-trip differs from input");
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                format = "Skill.SData", episode = "EP4", roundTrip = true,
+                format = args[0] == "npcskill" ? "NpcSkill.SData" : "Skill.SData", episode = "EP4", roundTrip = true,
                 groups = skill.SkillGroups.Count, recordsPerGroup = 3,
                 records = skill.SkillGroups.SelectMany((g, index) => g.SkillDefinitions.Select(r => new
                 {
@@ -168,6 +169,72 @@ try
                 }))
             }));
         }
+    }
+    else if (args[0] == "npcquest")
+    {
+        if (Parsec.Shaiya.SData.SData.IsEncrypted(data))
+            throw new InvalidDataException("Provide authorized plaintext NpcQuest.SData");
+        void Text() => Skip(Count(16384));
+        void Links() => Skip((long)Count(65535) * 2);
+        for (int group = 0; group < 13; group++)
+        {
+            int count = Count(16384);
+            for (int i = 0; i < count; i++)
+            {
+                Skip(group == 0 ? 4 : 3);
+                Skip(16);
+                Text(); Text();
+                if (group == 0) Skip((long)Count(65535) * 2);
+                if (group == 1)
+                    for (int j = 0; j < 3; j++) { Skip(14); Text(); Skip(4); }
+                Links(); Links();
+            }
+        }
+        for (int i = 0; i < 65536; i++) { Links(); Links(); }
+        int quests = Count(65535);
+        for (int i = 0; i < quests; i++)
+        {
+            Skip(2); Text(); Text();
+            Skip(87 + 3 * 26);
+            for (int j = 0; j < 7; j++) Text();
+        }
+        End();
+        var q = ParsecReader.FromBuffer<NpcQuest>("NpcQuest.SData", data, Episode.EP4, Encoding.Latin1);
+        if (!data.SequenceEqual(q.GetBytes(Episode.EP4, Encoding.Latin1)))
+            throw new InvalidDataException("NpcQuest.SData round-trip differs from input");
+        object Npc(NpcQuestBaseNpc n) => new {
+            type = (byte)n.NpcType, typeId = n.NpcTypeId, model = n.Model, name = n.Name,
+            moveDistance = n.MoveDistance, moveSpeed = n.MoveSpeed, faction = (int)n.Faction,
+            inQuestIds = n.InQuestIds, outQuestIds = n.OutQuestIds
+        };
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            format = "NpcQuest.SData", episode = "EP4", roundTrip = true,
+            merchants = q.Merchants.Select(n => new { npc = Npc(n),
+                merchantType = (byte)n.MerchantType,
+                items = n.Items.Select(i => new { itemType = i.ItemType, itemTypeId = i.ItemTypeId }) }),
+            gatekeepers = q.Gatekeepers.Select(n => new { npc = Npc(n),
+                targets = n.GateTargets.Select(g => new { mapId = g.MapId, name = g.TargetName,
+                    cost = g.Cost, x = g.Position.X, y = g.Position.Y, z = g.Position.Z }) }),
+            standard = new { blacksmiths = q.Blacksmiths.Select(Npc), pvpManagers = q.PvpManagers.Select(Npc),
+                gamblingHouses = q.GamblingHouses.Select(Npc), warehouses = q.Warehouses.Select(Npc),
+                normalNpcs = q.NormalNpcs.Select(Npc), guards = q.Guards.Select(Npc),
+                animals = q.Animals.Select(Npc), apprentices = q.Apprentices.Select(Npc),
+                guildMasters = q.GuildMasters.Select(Npc), deadNpcs = q.DeadNpcs.Select(Npc),
+                combatCommanders = q.CombatCommanders.Select(Npc) },
+            itemLinks = q.QuestLinks.Select((link, index) => new { index,
+                start = link.StartQuestIds, end = link.EndQuestIds }).Where(l => l.start.Count != 0 || l.end.Count != 0),
+            quests = q.Quests.Select(r => new { id = r.Id, name = r.Name, minLevel = r.MinLevel,
+                maxLevel = r.MaxLevel, previousQuestId = r.PreviousQuestId,
+                startNpcType = r.StartNpcType, startNpcId = r.StartNpcId,
+                endNpcType = r.EndNpcType, endNpcId = r.EndNpcId,
+                requiredItems = r.RequiredItems.Select(i => new { type = i.Type, typeId = i.TypeId, count = i.Count }),
+                farmItems = r.FarmItems.Select(i => new { type = i.Type, typeId = i.TypeId, count = i.Count }),
+                requiredMobId1 = r.RequiredMobId1, requiredMobCount1 = r.RequiredMobCount1,
+                requiredMobId2 = r.RequiredMobId2, requiredMobCount2 = r.RequiredMobCount2,
+                results = r.Results.Select(s => new { exp = s.Exp, money = s.Money,
+                    itemType = s.ItemType1, itemTypeId = s.ItemTypeId1, nextQuestId = s.NextQuestId }) })
+        }));
     }
     else if (args[0] == "monster")
     {
