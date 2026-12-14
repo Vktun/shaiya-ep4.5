@@ -5,6 +5,8 @@
 #include "terrain.hpp"
 #include "static_world.hpp"
 #include <algorithm>
+#include <array>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #ifdef _WIN32
@@ -13,7 +15,7 @@
 #endif
 using namespace ep45::client::resources;
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-objects|smod-info PATH\n";return 2;}
+    if(argc!=5){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);auto data=a.read(argv[4]);std::string_view command=argv[3];
         if(command=="wld-info"){
@@ -25,6 +27,26 @@ int main(int argc,char** argv){
             std::cout<<"FLD map_size="<<terrain.map_size()<<" grid="<<terrain.grid_size()
                      <<" layers="<<terrain.layers().size()<<" preview_height_min="<<low<<" preview_height_max="<<high
                      <<" terrain_bytes="<<terrain.consumed_bytes()<<" unparsed_bytes="<<data.size()-terrain.consumed_bytes()<<'\n';
+        }else if(command=="wld-materials"){
+            const auto terrain=Terrain::decode(data);
+            std::array<std::uint64_t,256> counts{};
+            for(std::uint32_t x=0;x<terrain.grid_size();++x)
+                for(std::uint32_t z=0;z<terrain.grid_size();++z)
+                    ++counts[terrain.texture_index(x,z)];
+            std::cout<<"FLD materials="<<terrain.layers().size()<<" unassigned="<<counts[255]<<'\n';
+            // Names are raw fixed-field bytes; hex avoids locale and terminal escapes.
+            const auto hex=[](const std::string& name){
+                constexpr char digits[]="0123456789abcdef";
+                std::string result;
+                for(unsigned char ch:name){result+=digits[ch>>4];result+=digits[ch&15];}
+                return result;
+            };
+            for(std::size_t i=0;i<terrain.layers().size();++i){
+                const auto& layer=terrain.layers()[i];
+                std::cout<<"layer="<<i<<" samples="<<(i==255?0:counts[i])
+                         <<" tile_size="<<layer.tile_size<<" texture_hex="<<hex(layer.texture)
+                         <<" walk_sound_hex="<<hex(layer.walk_sound)<<'\n';
+            }
         }else if(command=="smod-info"){
             const auto model=decode_smod(data);
             std::cout<<"SMOD surfaces="<<model.surfaces.size()<<" collision="<<model.collision.size()<<'\n';
