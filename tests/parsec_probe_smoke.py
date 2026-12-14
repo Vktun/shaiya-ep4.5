@@ -37,4 +37,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result["records"] == [{"mesh": 0, "texture": 0, "alpha": 2}]
     call("mlt", mlt[:-1], False)
     call("mlt", b"MLT" + struct.pack("<i", 2147483647), False)
-print("Pinned Parsec ANI/MLT adapter smoke passed.")
+    # MO2: one record, nine animation references, four sounds, four effects.
+    refs = [b"walk.ani", b"run.ani", b"attack.ani", b"", b"", b"die.ani",
+            b"", b"", b"idle.ani", b"attack.wav", b"", b"", b"", b"hit.eft", b"", b"", b""]
+    mon = (b"MO2" + struct.pack("<i", 1) + name(b"fixture") + b"\x07" +
+           b"".join(name(ref) for ref in refs) + struct.pack("<i", 1) +
+           name(b"mob.3dc") + name(b"mob.dds") + struct.pack("<fiii", 2.5, 1, 3, 9))
+    result = call("mon", mon)
+    assert result["roundTrip"] and result["signature"] == "MO2"
+    mob = result["records"][0]
+    assert mob["index"] == 0 and mob["name"] == "fixture" and mob["height"] == 2.5
+    assert mob["animations"]["jumpAttack1"] == "attack.ani"
+    assert mob["animations"]["idle"] == "idle.ani"
+    assert mob["sounds"]["attack1"] == "attack.wav" and mob["effects"]["attack1"] == "hit.eft"
+    assert mob["objects"] == [{"mesh": "mob.3dc", "texture": "mob.dds"}]
+    assert mob["boneEffects"] == [{"bone": 3, "effect": 9}]
+    for bad in (b"MO4"+mon[3:], b"BAD"+mon[3:], mon[:-1], mon+b"\0",
+                b"MO2"+struct.pack("<i",2147483647)):
+        call("mon", bad, False)
+print("Pinned Parsec ANI/MLT/MON adapter smoke passed.")

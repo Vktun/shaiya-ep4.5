@@ -4,11 +4,12 @@ using Parsec;
 using Parsec.Common;
 using Parsec.Shaiya.Ani;
 using Parsec.Shaiya.Mlt;
+using Parsec.Shaiya.Mon;
 
 // Local, read-only diagnostic adapter. Actual decoding is performed by Parsec.
-if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt"))
+if (args.Length != 2 || (args[0] != "ani" && args[0] != "mlt" && args[0] != "mon"))
 {
-    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt PATH");
+    Console.Error.WriteLine("Usage: ParsecProbe ani|mlt|mon PATH");
     return 2;
 }
 try
@@ -67,7 +68,7 @@ try
             })
         }));
     }
-    else
+    else if (args[0] == "mlt")
     {
         Skip(3);
         for (int table = 0; table < 2; table++)
@@ -86,6 +87,51 @@ try
             meshes = mlt.MeshNames, textures = mlt.TextureNames,
             records = mlt.Records.Select(r => new {
                 mesh = r.MeshIndex, texture = r.TextureIndex, alpha = (int)r.AlphaBlendingMode
+            })
+        }));
+    }
+    else
+    {
+        // Restrict this EP4 diagnostic to the older MO2 layout. MO4 is not
+        // accepted without version-specific evidence.
+        if (!data.AsSpan().StartsWith("MO2"u8))
+            throw new InvalidDataException("Only MO2 is accepted in the EP4 MON probe");
+        Skip(3);
+        int records = Count(16384);
+        for (int i = 0; i < records; i++)
+        {
+            Skip(Count(1024)); // Name
+            Skip(1); // Unknown byte
+            for (int j = 0; j < 17; j++) Skip(Count(1024)); // ANI/WAV/effect references
+            int objects = Count(4096);
+            for (int j = 0; j < objects; j++)
+            {
+                Skip(Count(1024));
+                Skip(Count(1024));
+            }
+            Skip(4); // Height
+            Skip((long)Count(100000) * 8); // Bone/effect pairs
+        }
+        End();
+        var mon = ParsecReader.FromBuffer<Mon>("probe.MON", data, Episode.EP4, Encoding.Latin1);
+        if (!data.SequenceEqual(mon.GetBytes(Episode.EP4, Encoding.Latin1)))
+            throw new InvalidDataException("MON round-trip differs from input");
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            format = "MON", episode = "EP4", signature = mon.Signature, roundTrip = true,
+            records = mon.Records.Select((r, index) => new
+            {
+                index, name = r.Name, unknown = r.Unknown, height = r.Height,
+                animations = new { walk = r.WalkAnimation, run = r.RunAnimation,
+                    jumpAttack1 = r.JumpAttack1Animation, attack2 = r.Attack2Animation,
+                    attack3 = r.Attack3Animation, death = r.DeathAnimation,
+                    breath = r.BreathAnimation, damage = r.DamageAnimation, idle = r.IdleAnimation },
+                sounds = new { attack1 = r.Attack1Wav, attack2 = r.Attack2Wav,
+                    attack3 = r.Attack3Wav, death = r.DeathWav },
+                effects = new { attack1 = r.Attack1Effect, attack2 = r.Attack2Effect,
+                    attack3 = r.Attack3Effect, death = r.DieEffect },
+                objects = r.Objects.Select(o => new { mesh = o.MeshName, texture = o.TextureName }),
+                boneEffects = r.Effects.Select(e => new { bone = e.BoneId, effect = e.EffectId })
             })
         }));
     }
