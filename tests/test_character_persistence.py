@@ -40,6 +40,31 @@ class PersistenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.verify(before,after,relog,expected)
 
+    def test_unlisted_changes_are_rejected(self):
+        before,after,relog=self.snapshot(1),self.snapshot(2),self.snapshot(2)
+        expected={"core":{"Money":2}}
+        after["core"]["HP"]=relog["core"]["HP"]=0
+        after["groups"]["skills"]=relog["groups"]["skills"]=v.collection(["A"],[(8,)])
+        problems=v.verify(before,after,relog,expected)
+        self.assertTrue(any("HP" in p for p in problems))
+        self.assertTrue(any("skills" in p for p in problems))
+
+    def test_explicit_group_mutation(self):
+        before,after,relog=self.snapshot(1),self.snapshot(1),self.snapshot(1)
+        target=v.collection(["Item"],[(2,)])
+        after["groups"]["inventory"]=relog["groups"]["inventory"]=target
+        expected={"core":{},"groups":{"inventory":target}}
+        self.assertEqual(v.verify(before,after,relog,expected),[])
+        with self.assertRaises(ValueError):
+            v.verify(before,after,relog,dict(expected,unchanged_groups=["inventory"]))
+
+    def test_empty_schema_and_invalid_digest(self):
+        self.assertNotEqual(v.collection(["A"],[]),v.collection(["B"],[]))
+        before,after,relog=self.snapshot(1),self.snapshot(2),self.snapshot(2)
+        relog["groups"]["bank"]["sha256"]="z"*64
+        with self.assertRaises(ValueError):
+            v.verify(before,after,relog,{"core":{"Money":2}})
+
     def test_coordinate_tolerance(self):
         self.assertTrue(v.matches("1.001",{"value":1,"tolerance":0.002},"PosX"))
         self.assertFalse(v.matches("1.02",{"value":1,"tolerance":0.002},"PosX"))

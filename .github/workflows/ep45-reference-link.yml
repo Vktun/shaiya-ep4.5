@@ -11,38 +11,15 @@ permissions:
   contents: read
 jobs:
   link:
-    if: inputs.authorized_reference == true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      - name: Require explicit reference permission
+        if: inputs.authorized_reference != true
+        run: exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: git submodule update --init -- references/core/Eternity
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev libsqlite3-dev
-      - run: cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
-      - run: cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-live-world ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test ep45-world-link-check --parallel 2
-      - name: Reject unsafe or incomplete startup arguments
-        run: |
-          set +e
-          build/login-compat/ep45-login-probe --isolated-roster missing.sqlite
-          rc=$?
-          test "$rc" -eq 2
-
-      - name: Synthetic map template checks
-        run: python3 tests/test_map_check.py build/login-compat/ep45-map-check -v
-
-      - name: Character check argument rejection
-        run: python3 tests/test_character_check_cli.py build/login-compat/ep45-character-check -v
-
-      - name: Zone object ownership and transport fixture
-        run: build/login-compat/ep45-zone-objects-test
-
-      - name: Mob runtime ownership fixture
-        run: build/login-compat/ep45-mob-runtime-test
-
-      - name: Entry cell view clipping and order
-        run: build/login-compat/ep45-zone-entry-view-test
-
-      - name: Full adapter archive link check
-        run: build/login-compat/ep45-world-link-check
+      - run: bash scripts/verify-ep45.sh --authorized-reference

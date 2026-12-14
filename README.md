@@ -2,16 +2,17 @@
 
 目标：恢复经典 EP4.5（60 级）原版游戏的完整可运行环境，优先保证客户端登录、角色创建、进入地图、移动、战斗与持久化。现阶段不增加游戏内容、不调整数值、不引入 EP5/EP6 玩法，也不进行 UI 或引擎重制。
 
-## 当前阶段：EP45-001
+## 当前阶段：EP45-004 / EP45-006 集成验证（尚不可完整游戏）
 
 使用 [Eternity](https://github.com/Spelunkern/Eternity) 固定提交作为只读参考基线，未完成独立源码还原或游戏运行验收。上游未声明开源许可证，使用或派生源码前须核实授权。
 
 ```bash
 git clone https://github.com/Vktun/shaiya-ep4.5.git
 cd shaiya-ep4.5
-git submodule update --init -- references/core/Eternity
-bash scripts/build-ep45.sh
+bash scripts/verify-ep45.sh independent
 ```
+
+默认入口不检出或构建参考工程。取得参考使用许可后，初始化固定子模块，再运行 `bash scripts/verify-ep45.sh --authorized-reference`；详见 [集成验证](docs/ep45-verify.md)。
 
 构建依赖、日志及限制见 [构建基线](docs/ep45-baseline.md)。自动化运行记录见 [Actions](https://github.com/Vktun/shaiya-ep4.5/actions)。
 

@@ -7,10 +7,11 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sys
 
-VERSION = 1
+VERSION = 2
 CORE = ("Level", "StatPoint", "SkillPoint", "Str", "Dex", "Rec", "Int",
         "Wis", "Luc", "HP", "MP", "SP", "MapID", "Dir", "Exp", "Money",
         "PosX", "PosY", "PosZ")
@@ -61,7 +62,7 @@ def collection(columns, rows):
         records.append(encode(dict(zip(columns, map(canonical, row)))))
     records.sort()
     return {"count": len(records),
-            "sha256": hashlib.sha256(encode(records).encode()).hexdigest()}
+            "sha256": hashlib.sha256(encode({"columns": sorted(columns), "rows": records}).encode()).hexdigest()}
 
 
 def capture(cursor, account, character, server):
@@ -97,49 +98,72 @@ def matches(actual, expected, field):
         if field not in {"PosX", "PosY", "PosZ"} or set(expected) != {"value", "tolerance"}:
             raise ValueError("Tolerance allowed only for coordinates")
         tolerance = number(expected["tolerance"])
-        if tolerance < 0 or tolerance > 0.01:
+        if tolerance < 0 or tolerance > decimal.Decimal("0.01"):
             raise ValueError("Coordinate tolerance must be within 0.01")
         return abs(number(actual)-number(expected["value"])) <= tolerance
     return number(actual) == number(expected)
 
 
+def valid_digest(entry):
+    return (isinstance(entry, dict) and set(entry) == {"count", "sha256"}
+            and type(entry["count"]) is int and entry["count"] >= 0
+            and isinstance(entry["sha256"], str)
+            and re.fullmatch("[0-9a-f]{64}", entry["sha256"]) is not None)
+
+
 def verify(before, after, relog, expected):
     for snap in (before, after, relog):
-        if (snap.get("version") != VERSION or snap.get("identity") != before.get("identity")
+        identity = snap.get("identity")
+        if (snap.get("version") != VERSION or identity != before.get("identity")
+                or not isinstance(identity, list) or len(identity) != 3
+                or not all(type(x) is int and x > 0 for x in identity)
+                or identity[0] > 2147483647 or identity[1] > 2147483647 or identity[2] > 255
                 or set(snap.get("core", {})) != set(CORE)
                 or set(snap.get("groups", {})) != set(TABLES)):
             raise ValueError("Incompatible snapshot identity/schema")
-        for entry in snap["groups"].values():
-            if (not isinstance(entry.get("count"), int) or entry["count"] < 0
-                    or not isinstance(entry.get("sha256"), str)
-                    or len(entry["sha256"]) != 64):
-                raise ValueError("Invalid collection digest")
-    if not isinstance(expected, dict) or set(expected) != {"core", "unchanged_groups"}:
-        raise ValueError("Expected manifest requires core and unchanged_groups")
+        for value in snap["core"].values():
+            number(value)
+        if not all(valid_digest(entry) for entry in snap["groups"].values()):
+            raise ValueError("Invalid collection digest")
+    if (not isinstance(expected, dict) or "core" not in expected
+            or not set(expected) <= {"core", "unchanged_groups", "groups"}):
+        raise ValueError("Expected manifest requires core and optionally groups")
     target = expected["core"]
-    unchanged = expected["unchanged_groups"]
-    if not isinstance(target, dict) or not target or not set(target) <= set(CORE):
-        raise ValueError("Specify at least one known expected core field")
-    if not isinstance(unchanged, list) or not all(isinstance(x, str) and x in TABLES for x in unchanged):
-        raise ValueError("Invalid unchanged groups")
-    if not any(not matches(before["core"][k], v, k) for k,v in target.items()):
+    groups = expected.get("groups", {})
+    unchanged = expected.get("unchanged_groups", [])
+    if not isinstance(target, dict) or not set(target) <= set(CORE):
+        raise ValueError("Unknown expected core field")
+    if (not isinstance(groups, dict) or not set(groups) <= set(TABLES)
+            or not all(valid_digest(value) for value in groups.values())):
+        raise ValueError("Invalid expected collection digest")
+    if (not isinstance(unchanged, list)
+            or not all(isinstance(x, str) and x in TABLES for x in unchanged)
+            or set(unchanged) & set(groups)):
+        raise ValueError("Invalid or conflicting unchanged groups")
+    # Every omitted field/group must remain unchanged. Explicit group changes
+    # require an independently prepared expected digest, not mere permission
+    # to change. Validate every target even when another already differs.
+    changed_core = [not matches(before["core"][k], v, k) for k,v in target.items()]
+    changed_groups = [before["groups"][k] != v for k,v in groups.items()]
+    if not any(changed_core + changed_groups):
         raise ValueError("Expected mutation already matches baseline; no write evidence")
     problems = []
-    for key, value in target.items():
-        for stage, snap in (("after", after), ("relog", relog)):
-            if not matches(snap["core"][key], value, key):
-                problems.append(f"{stage}: expected core field {key} differs")
-    # The relog test is quiescent, with no gameplay or state-changing action.
-    # All audited core fields and collection hashes must agree after relog.
     for key in CORE:
+        for stage, snap in (("after", after), ("relog", relog)):
+            if key in target:
+                if not matches(snap["core"][key], target[key], key):
+                    problems.append(f"{stage}: expected core field {key} differs")
+            elif number(snap["core"][key]) != number(before["core"][key]):
+                problems.append(f"{stage}: unexpected core field {key} changed")
         if number(after["core"][key]) != number(relog["core"][key]):
             problems.append(f"relog: core field {key} changed")
     for key in TABLES:
+        expected_digest = groups.get(key, before["groups"][key])
+        for stage, snap in (("after", after), ("relog", relog)):
+            if snap["groups"][key] != expected_digest:
+                problems.append(f"{stage}: group {key} differs from expected")
         if after["groups"][key] != relog["groups"][key]:
             problems.append(f"relog: group {key} changed")
-    for key in unchanged:
-        if before["groups"][key] != after["groups"][key]:
-            problems.append(f"save: unchanged group {key} changed")
     return problems
 
 

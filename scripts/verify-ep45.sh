@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$ROOT"
+JOBS="${EP45_BUILD_JOBS:-2}"
+if [[ ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
+    echo 'EP45_BUILD_JOBS must be a positive integer.' >&2
+    exit 2
+fi
+case "${1:-independent}" in
+    independent)
+        [[ $# -le 1 ]] || exit 2
+        cmake -S . -B build/independent -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+        cmake --build build/independent --parallel "$JOBS"
+        ctest --test-dir build/independent --output-on-failure --no-tests=error
+        ;;
+    --authorized-reference)
+        [[ $# -eq 1 ]] || exit 2
+        # Explicit flag is an operator assertion of permission. No flag is
+        # inferred from a previous independent build or an environment value.
+        cmake -S src/server/login_compat -B build/login-compat -G Ninja -DEP45_AUTHORIZED_REFERENCE=ON
+        cmake --build build/login-compat --target ep45-login-probe ep45-map-check ep45-character-check ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test --parallel "$JOBS"
+        rc=0
+        build/login-compat/ep45-login-probe --isolated-roster missing.sqlite || rc=$?
+        test "$rc" -eq 2
+        python3 tests/test_map_check.py build/login-compat/ep45-map-check -v
+        python3 tests/test_character_check_cli.py build/login-compat/ep45-character-check -v
+        for test in ep45-world-link-check ep45-zone-objects-test ep45-mob-runtime-test ep45-zone-entry-view-test; do
+            "build/login-compat/$test"
+        done
+        ;;
+    *)
+        echo 'Usage: bash scripts/verify-ep45.sh [independent|--authorized-reference]' >&2
+        exit 2
+        ;;
+esac
