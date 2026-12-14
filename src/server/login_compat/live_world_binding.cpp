@@ -1,4 +1,5 @@
 #include "live_world_binding.hpp"
+#include "zone_selector.hpp"
 #include <asio/post.hpp>
 #include <optional>
 #include <stdexcept>
@@ -13,16 +14,24 @@ std::shared_ptr<Root> compose_root(Root::Strand strand,
     const std::shared_ptr<SessionOwner>& owner, RootInputs inputs) {
     if (!strand.running_in_this_thread() || !owner || !inputs.maps ||
         !inputs.mob_pool || &inputs.zones.pool != inputs.mob_pool.get() ||
-        !inputs.overruns || !inputs.update || !inputs.failure)
+        !inputs.overruns || !inputs.update || !inputs.failure || !inputs.selector)
         throw std::invalid_argument("Incomplete real world providers or wrong strand");
     // Both aliases retain exactly the same session owner, not a second
     // independent world admission list or account registry.
     auto bindings = SessionOwner::root_bindings(owner);
-    return Root::create_with_session_owner(std::move(strand), std::move(inputs.maps),
+    auto selector = inputs.selector;
+    auto maps = inputs.maps;
+    auto update = [selector, action = std::move(bindings.update_admission)] { selector->pass(action); };
+    auto update_zone = [selector, action = std::move(bindings.update_zone_wait_packets)](game::RuntimeZone& zone) {
+        selector->pass([&] { action(zone); });
+    };
+    auto root = Root::create_with_session_owner(std::move(strand), std::move(inputs.maps),
         std::move(inputs.zones), std::move(inputs.mob_pool), std::move(inputs.transport),
         std::move(inputs.ports), std::move(bindings.sessions), std::move(bindings.admission),
-        std::move(bindings.update_admission), std::move(bindings.update_zone_wait_packets),
+        std::move(update), std::move(update_zone),
         std::move(inputs.overruns), std::move(inputs.update), std::move(inputs.failure));
+    selector->bind_root(root, maps);
+    return root;
 }
 
 std::shared_ptr<net::WorldServer> bind_live_transport(

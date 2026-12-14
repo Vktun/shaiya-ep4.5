@@ -7,6 +7,8 @@ namespace ep45::world {
 using SessionOwner = eternity::game::VerticalWorldSessionSqlOwner;
 using Root = eternity::game::WorldRoot<eternity::game::VerticalWorldSession>;
 
+class ZoneSelector;
+
 // These providers must operate on the real retained world. No fallback services
 // are installed here. Call and destroy on the shared world strand.
 struct RootInputs {
@@ -17,6 +19,7 @@ struct RootInputs {
     eternity::game::VerticalWorldPorts ports;
     eternity::game::WorldFrameDriver::OverrunCounter overruns;
     Root::Update update;
+    std::shared_ptr<ZoneSelector> selector;
     eternity::game::WorldFrameDriver::Failure failure;
 };
 

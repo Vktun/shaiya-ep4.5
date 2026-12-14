@@ -29,6 +29,7 @@ bash scripts/build-ep45.sh
 - [怪物池及持续技能运行时](docs/ep45-mob-runtime.md)
 - [Actor 场景与原版广播](docs/ep45-actor-scene.md)
 - [原版入图与实体快照绑定](docs/ep45-zone-entry.md)
+- [主地图与副本选择](docs/ep45-zone-selector.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
