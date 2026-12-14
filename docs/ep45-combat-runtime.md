@@ -55,3 +55,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 新增本仓库 skill_equipment_binding_test，检查空槽、镜像无对象、正常恢复的武器/盾牌、异池/异目录、UID 不一致及释放后不可见。授权脚本另执行原版 equipment、equipment_remove（含 Actor 模式）、user_skill_runtime_equipment oracle。尚未执行授权构建或这些测试。上一轮拾取/丢弃独立 CI #76 已通过。
 
 注意：固定上游当前已具备初始化属性、装备移除属性及耐久计算，但本次未找到完整穿戴/卸下协议及其原版原子移位、职业/等级/模式限制、DB 070x 顺序证据。不得将 raw claim/release 当穿戴事务，也不猜测 opcode；该路径仍待取证与实现。启动所需实际技能效果、范围/ready、物品 option owner 尚未完整组装。
+
+## 技能学习与 DB-agent 一致性绑定
+
+新增 learn_retained_skill 供实际 gameplay dispatcher 调用，进入授权 whole-archive 链接。复用 UserSkillRuntime::learn，固定同一 session/Actor/zone、可变 PlayerCore 和现有 save binding，持有同一递归保存 mutex。检查 live learned slot / ID / level / skill points 与 CharacterReplica 一致，原版 0801 发往现有 binding.apply；在原版成功通知之前检查实际副本内容，防止 allocation failure 被 applied 掩盖。仍需实际学习请求分发、真实 passive/log/clock provider、正确 live core owner。原版分配失败扣点不退等行为不被替换；出现状态不一致直接报错，不能盲目重试或假称保存成功。新增四组固定上游 learn/persist/use/weapon wear oracle 验收目标。授权编译、实际调用与 SQL 重登未执行。
