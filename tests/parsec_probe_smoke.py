@@ -185,4 +185,36 @@ with tempfile.TemporaryDirectory() as tmp:
     for bad in (map_data[:-1],map_data+b"\0",struct.pack("<i",2147483647),
                 struct.pack("<i",3),map_data[:16]+struct.pack("<i",2147483647)):
         call("svmap",bad,False)
-print("Pinned Parsec resource adapter smoke passed.")
+    # Cross-resource audit uses explicit SQL-derived ID catalogs, never row numbers.
+    audit_script = pathlib.Path(__file__).resolve().parents[1] / "tools/parsec-probe/audit_world.py"
+    items_path = path.with_name("Item.SData")
+    npc_path = path.with_name("NpcQuest.SData")
+    map_path = path.with_name("0.svmap")
+    catalog_path = path.with_name("catalog.json")
+    items_path.write_bytes(item_data)
+    # Align fixture merchant type with svmap NPC type; link index 1*256+7.
+    fixed_merchant = b"\x02" + merchant[1:]
+    fixed_links = b"\0"*(263*8) + struct.pack("<iHi",1,100,0) + b"\0"*((65535-263)*8)
+    fixed_npc = struct.pack("<i",1)+fixed_merchant+b"\0"*(12*4)+fixed_links+struct.pack("<i",1)+quest
+    npc_path.write_bytes(fixed_npc)
+    map_path.write_bytes(map_data)
+    catalog_path.write_text(json.dumps({"mobIds":[123],"mapIds":[0,19]}),encoding="utf-8")
+    command = [sys.executable,str(audit_script),str(dll),"--items",str(items_path),
+               "--npcquest",str(npc_path),"--catalog",str(catalog_path),"--map","0",str(map_path)]
+    def world_audit(expected):
+        result = subprocess.run(command,capture_output=True,timeout=90)
+        assert result.returncode == expected,(result.stdout,result.stderr)
+        return json.loads(result.stdout) if expected != 2 else None
+    report = world_audit(0)
+    assert report["issues"] == [] and report["nativeBehaviorVerified"] is False
+    assert report["checks"]["mob"] == 2 and report["checks"]["npc"] == 1
+    # Deliberately break each catalog or cross-table reference.
+    items_path.write_bytes(struct.pack("<i",0))
+    npc_path.write_bytes(npc_data)
+    catalog_path.write_text(json.dumps({"mobIds":[],"mapIds":[0]}),encoding="utf-8")
+    report = world_audit(1)
+    kinds = {issue["kind"] for issue in report["issues"]}
+    assert {"missing-item","missing-mob","missing-map","missing-npc"} <= kinds
+    catalog_path.write_text(json.dumps({"mobIds":[123,123],"mapIds":[0]}),encoding="utf-8")
+    world_audit(2)
+print("Pinned Parsec resource adapter and scoped world audit smoke passed.")
