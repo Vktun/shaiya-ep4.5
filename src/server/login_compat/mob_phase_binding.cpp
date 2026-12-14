@@ -80,8 +80,8 @@ void NativeMobPhase::update_traps(game::RuntimeZone& zone,std::uint32_t tick){re
 namespace {
 class Frame final:public game::PrimaryFramePrefixServices {
 public:
-    Frame(std::shared_ptr<game::PrimaryFramePrefixServices> base,std::shared_ptr<NativeMobPhase> mobs)
-        :base_(std::move(base)),mobs_(std::move(mobs)){}
+    Frame(std::shared_ptr<game::PrimaryFramePrefixServices> base,std::shared_ptr<NativeMobPhase> mobs,RebirthFrame rebirth)
+        :base_(std::move(base)),mobs_(std::move(mobs)),rebirth_(std::move(rebirth)){}
     std::shared_ptr<void> retain_packet_actor(game::Actor& a)override{return base_->retain_packet_actor(a);}
     void update_actor_packets(game::RuntimeZone& z,game::Actor& a)override{base_->update_actor_packets(z,a);}
     std::uint32_t packet_tick(game::RuntimeZone& z)override{return base_->packet_tick(z);}
@@ -90,7 +90,7 @@ public:
     const game::ItemDefinitions& actor_items(game::Actor& a)override{return base_->actor_items(a);}
     void update_actor_recover(game::RuntimeZone& z,game::Actor& a,std::uint32_t t)override{base_->update_actor_recover(z,a,t);}
     void update_actor_pvp_timeout(game::RuntimeZone& z,game::Actor& a,std::uint32_t t)override{base_->update_actor_pvp_timeout(z,a,t);}
-    void update_actor_rebirth(game::RuntimeZone& z,game::Actor& a,std::uint32_t t)override{base_->update_actor_rebirth(z,a,t);}
+    void update_actor_rebirth(game::RuntimeZone& z,game::Actor& a,std::uint32_t t)override{rebirth_(z,a,t);}
     std::shared_ptr<void> retain_skill_mob(game::MobRuntime& m)override{return mobs_->retain_idle_mob(m);}
     void update_mob_recover(game::RuntimeZone& z,game::MobRuntime& m,std::uint32_t t)override{base_->update_mob_recover(z,m,t);}
     std::shared_ptr<void> retain_effect_actor(game::Actor& a)override{return base_->retain_effect_actor(a);}
@@ -103,12 +103,12 @@ public:
     std::shared_ptr<void> retain_attack_mob(game::MobRuntime& m)override{return mobs_->retain_attack_mob(m);}
     void update_attack_mob(game::RuntimeZone& z,game::MobRuntime& m,std::uint32_t t)override{mobs_->update_attack_mob(z,m,t);}
 private:
-    std::shared_ptr<game::PrimaryFramePrefixServices> base_;std::shared_ptr<NativeMobPhase> mobs_;
+    std::shared_ptr<game::PrimaryFramePrefixServices> base_;std::shared_ptr<NativeMobPhase> mobs_;RebirthFrame rebirth_;
 };
 }
 std::shared_ptr<game::PrimaryFramePrefixServices> bind_native_mob_frame(
-    std::shared_ptr<game::PrimaryFramePrefixServices> base,std::shared_ptr<NativeMobPhase> mobs){
-    if(!base||!mobs)throw std::invalid_argument("Missing native mob frame owners");
-    return std::make_shared<Frame>(std::move(base),std::move(mobs));
+    std::shared_ptr<game::PrimaryFramePrefixServices> base,std::shared_ptr<NativeMobPhase> mobs,RebirthFrame rebirth){
+    if(!base||!mobs||!rebirth)throw std::invalid_argument("Missing native mob frame owners");
+    return std::make_shared<Frame>(std::move(base),std::move(mobs),std::move(rebirth));
 }
 }

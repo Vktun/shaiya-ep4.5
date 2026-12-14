@@ -1,6 +1,7 @@
 #pragma once
 #include "live_world_binding.hpp"
 #include "mob_attack_binding.hpp"
+#include "rebirth_binding.hpp"
 #include "eternity/game/vertical_mobs.hpp"
 #include "eternity/game/world_primary_frame_prefix.hpp"
 #include "eternity/game/world_assets.hpp"
@@ -72,5 +73,5 @@ private:
 // The packet/effect prefix still delegates to real services; only the mob
 // attack slot is bound here. No alternate attack scheduler can run.
 std::shared_ptr<game::PrimaryFramePrefixServices> bind_native_mob_frame(
-    std::shared_ptr<game::PrimaryFramePrefixServices>,std::shared_ptr<NativeMobPhase>);
+    std::shared_ptr<game::PrimaryFramePrefixServices>,std::shared_ptr<NativeMobPhase>,RebirthFrame);
 }

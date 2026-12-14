@@ -43,7 +43,7 @@ FrameStep run_phase(Root& root,const Root::Strand& strand,
     throw std::logic_error("Unknown live frame phase");
 }
 void validate(const WorldScheduleInputs& s) {
-    if (!s.frame || !s.user_attack || !s.mobs || !s.npcs || !s.quests ||
+    if (!s.frame || !s.user_attack || !s.mobs || !s.rebirth || !s.npcs || !s.quests ||
         !s.weather || !s.rank || !s.market || !s.kill_count || !s.kill_timer ||
         !s.zone_send || !s.logout || !s.database || !s.guild ||
         !s.retain_unreserved || !s.send_now || !s.send_priority_and_reset ||
@@ -62,7 +62,8 @@ std::shared_ptr<Root> compose_scheduled_root(
     validate(s);
     if(!inputs.mob_pool||!s.mobs->uses_pool(*inputs.mob_pool))
         throw std::invalid_argument("Mob frame and root must share actual pool");
-    s.frame=bind_native_mob_frame(std::move(s.frame),s.mobs);
+    s.frame=bind_native_mob_frame(std::move(s.frame),s.mobs,
+        bind_rebirth_timeout(strand,owner,std::move(s.rebirth)));
     // The frame driver samples this same steady-clock epoch internally.
     const std::function<std::uint32_t()> tick = game::world_frame_tick_ms;
     const auto failure = inputs.failure;
