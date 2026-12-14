@@ -68,3 +68,7 @@ ep45-client-preview.exe data.sah data.saf wld-region World/0.wld Terrain/Detail/
 ## SMOD / WLD 场景物体前缀
 
 按固定 Parsec MIT 版本 Smod、SmodMesh、SmodVertex、WldObjectInstance 核对布局：SMOD 保留中心、半径、视图/碰撞包围盒、36字节纹理顶点和独立12字节碰撞顶点，三角索引均为16位。WLD 在 FLD 地形之后解析 layout 名和 Building/Shape/Tree/Grass/两类 VAni/Dungeon 七组资源及40字节实例，保留原始位置、forward/up 和资产索引；其余段不解析。命令 `ep45-client-decode SAH SAF smod-info PATH` 与 `wld-objects PATH`。诊断放置采用正交 forward/up 基，未确认原版矩阵语义；拒绝非正交、退化基和非法索引。真实原版素材与碰撞行为尚未验证。
+
+### 单个建筑与地形联合预览
+
+`ep45-client-viewer.exe data.sah data.saf wld-building World/0.wld Terrain/ground.dds 0 0 128 128 0 Entity/Building/house.smod Entity/Texture/wall.dds Entity/Texture/roof.dds`。四个区域参数后是 WLD building 实例序号、对应 SMOD 路径，再按 SMOD 子网格顺序显式提供每张 DDS（1..16）；模型文件 basename 必须与 WLD 资源名一致，实例原点必须在区域内。示例路径及表面数量不代表真实地图。所有地形与建筑子网格使用统一相机、深度及不同材质，累计纹理上传64MiB、总32个绘制项预算。正交方向基仅诊断假设；不自动遍历全部建筑、树木、碰撞或真实材质路径。合成窗口测试包含两种建筑材质、地形、缺少材质拒绝。真实原版资源尚未验证。

@@ -6,6 +6,7 @@ namespace ep45::client::render {
 class MeshScene {
 public:
     MeshScene(ID3D11Device*,const std::vector<resources::Mesh>&,const resources::Texture&);
+    MeshScene(ID3D11Device*,const std::vector<resources::Mesh>&,const std::vector<const resources::Texture*>&);
     void draw(ID3D11DeviceContext*,ID3D11RenderTargetView*,ID3D11DepthStencilView*,
               UINT width,UINT height,const OrbitCamera&);
 private:

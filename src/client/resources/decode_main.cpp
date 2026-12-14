@@ -25,6 +25,22 @@ int main(int argc,char** argv){
             std::cout<<"FLD map_size="<<terrain.map_size()<<" grid="<<terrain.grid_size()
                      <<" layers="<<terrain.layers().size()<<" preview_height_min="<<low<<" preview_height_max="<<high
                      <<" terrain_bytes="<<terrain.consumed_bytes()<<" unparsed_bytes="<<data.size()-terrain.consumed_bytes()<<'\n';
+        }else if(command=="smod-info"){
+            const auto model=decode_smod(data);
+            std::cout<<"SMOD surfaces="<<model.surfaces.size()<<" collision="<<model.collision.size()<<'\n';
+            for(std::size_t i=0;i<model.surfaces.size();++i)
+                std::cout<<"surface="<<i<<" vertices="<<model.surfaces[i].vertices.size()<<" triangles="<<model.surfaces[i].indices.size()/3<<'\n';
+        }else if(command=="wld-objects"){
+            const auto terrain=Terrain::decode(data);
+            const auto objects=decode_field_objects(data,terrain);
+            for(std::size_t i=0;i<objects.groups.size();++i)
+                std::cout<<"group="<<i<<" assets="<<objects.groups[i].assets.size()<<" instances="<<objects.groups[i].instances.size()<<'\n';
+            const auto& buildings=objects.groups[0];
+            for(std::size_t i=0;i<buildings.instances.size();++i){
+                const auto& p=buildings.instances[i];
+                std::cout<<"building="<<i<<" asset="<<p.asset<<" position="<<p.position[0]<<','<<p.position[1]<<','<<p.position[2]<<'\n';
+            }
+            std::cout<<"remaining="<<data.size()-objects.consumed<<'\n';
         }else if(command=="monster-info"){
             const auto monsters=read_plain_monsters(data);
             std::cout<<"Monster records="<<monsters.size()<<'\n';

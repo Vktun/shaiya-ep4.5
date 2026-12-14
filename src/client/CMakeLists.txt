@@ -71,6 +71,10 @@ if(BUILD_TESTING)
         add_test(NAME ep45-client-viewer-smoke COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_preview_smoke.py" "$<TARGET_FILE:ep45-client-viewer>" viewer)
         set_tests_properties(ep45-client-viewer-smoke PROPERTIES TIMEOUT 65)
+        add_test(NAME ep45-client-building-smoke COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_building_smoke.py"
+            "$<TARGET_FILE:ep45-client-viewer>" "$<TARGET_FILE:ep45-client-decode>")
+        set_tests_properties(ep45-client-building-smoke PROPERTIES TIMEOUT 65)
     endif()
     add_test(NAME ep45-client-tcp-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_tcp_smoke.py" "$<TARGET_FILE:ep45-client-login>")

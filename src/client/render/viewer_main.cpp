@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "mesh_scene.hpp"
 #include "terrain_mesh.hpp"
+#include "static_world.hpp"
 #include "archive.hpp"
 #include <windowsx.h>
 #include <dxgi.h>
@@ -24,7 +25,7 @@ struct Viewer {
     UINT width=0,height=0,frames=0;
     bool dirty=true,dragging=false;
     POINT last{};
-    void start(HWND window,const resources::Texture& texture){
+    void start(HWND window,const std::vector<const resources::Texture*>& textures){
         DXGI_SWAP_CHAIN_DESC sd{};sd.BufferDesc.Width=640;sd.BufferDesc.Height=480;
         sd.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;sd.SampleDesc.Count=1;
         sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;sd.BufferCount=1;
@@ -32,7 +33,7 @@ struct Viewer {
         D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0,actual{};
         render::check(D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,&level,1,
             D3D11_SDK_VERSION,&sd,&swap,&device,&actual,&context),"Create viewer swap chain");
-        pipeline=std::make_unique<render::MeshScene>(device.Get(),meshes,texture);
+        pipeline=std::make_unique<render::MeshScene>(device.Get(),meshes,textures);
         reset_camera();
         RECT r{};GetClientRect(window,&r);resize(static_cast<UINT>(r.right),static_cast<UINT>(r.bottom));
     }
@@ -83,28 +84,65 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int main(int argc,char** argv){
-    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z [--smoke]\n";return 2;}
+    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke]\n";return 2;}
     try{
-        std::string_view type=argv[3];const bool terrain=type=="wld";
-        const int required=terrain?10:6;
-        const bool smoke=argc==required+1&&std::string_view(argv[required])=="--smoke";
-        if(argc!=required&&!smoke)throw std::invalid_argument("Invalid viewer arguments");
+        const std::string_view type=argv[3];const bool building=type=="wld-building";
+        const bool terrain=type=="wld"||building;
+        const bool smoke=std::string_view(argv[argc-1])=="--smoke";
+        const int args=argc-(smoke?1:0);
+        if((building&&args<13)||(!building&&args!=(terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
         if(!terrain&&type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
         resources::Archive archive(argv[1],argv[2]);
         std::vector<resources::Mesh> meshes;
+        std::vector<resources::Texture> textures;
+        std::vector<std::size_t> material_ids;
+        textures.push_back(resources::decode_dds(archive.read(argv[5])));
         if(terrain){
             auto number=[](std::string_view text){
                 std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
                 if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid terrain region option");
                 return n;
             };
-            meshes=resources::make_terrain_region(resources::Terrain::decode(archive.read(argv[4])),
-                {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])});
+            auto bytes=archive.read(argv[4]);
+            const auto field=resources::Terrain::decode(bytes);
+            const resources::TerrainPatch region{number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])};
+            meshes=resources::make_terrain_region(field,region);material_ids.resize(meshes.size(),0);
+            if(building){
+                const auto objects=resources::decode_field_objects(bytes,field);
+                const auto& group=objects.groups[0];
+                const auto index=number(argv[10]);
+                if(index>=group.instances.size())throw std::invalid_argument("Building instance out of range");
+                const auto& placement=group.instances[index];
+                auto basename=[](std::string_view name){
+                    auto last=name.find_last_of("/\\");if(last!=std::string_view::npos)name.remove_prefix(last+1);
+                    std::string result(name);for(auto& c:result)if(c>='A'&&c<='Z')c=static_cast<char>(c+32);
+                    return result;
+                };
+                if(basename(group.assets[placement.asset])!=basename(argv[11]))
+                    throw std::invalid_argument("SMOD name differs from WLD building asset");
+                if(placement.position[0]<2.0*region.x||placement.position[0]>2.0*(region.x+region.cells_x)||
+                   placement.position[2]<2.0*region.z||placement.position[2]>2.0*(region.z+region.cells_z))
+                    throw std::invalid_argument("Building origin outside selected preview region");
+                const auto model=resources::decode_smod(archive.read(argv[11]));
+                if(model.surfaces.empty()||model.surfaces.size()>16||args!=12+static_cast<int>(model.surfaces.size()))
+                    throw std::invalid_argument("Provide exactly one DDS path per SMOD surface (1..16)");
+                std::uint64_t budget=std::uint64_t(meshes.size())*textures.front().rgba.size();
+                if(budget>64ULL*1024*1024)throw std::invalid_argument("Terrain texture budget exceeded");
+                for(std::size_t i=0;i<model.surfaces.size();++i){
+                    // Explicit material paths; no guessed TGA/DDS or archive folder conversion.
+                    auto texture=resources::decode_dds(archive.read(argv[12+i]));
+                    budget+=texture.rgba.size();
+                    if(budget>64ULL*1024*1024)throw std::invalid_argument("Scene texture budget exceeded");
+                    meshes.push_back(resources::place_preview(model.surfaces[i],placement));
+                    material_ids.push_back(textures.size());textures.push_back(std::move(texture));
+                }
+            }
         }else{
             const auto layout=type=="3do"?resources::MeshLayout::object_3do:type=="3dc"?resources::MeshLayout::skeletal_3dc:resources::MeshLayout::cape_3dc;
-            meshes.push_back(resources::decode_mesh(archive.read(argv[4]),layout));
+            meshes.push_back(resources::decode_mesh(archive.read(argv[4]),layout));material_ids.push_back(0);
         }
-        const auto tex=resources::decode_dds(archive.read(argv[5]));
+        std::vector<const resources::Texture*> materials;
+        for(auto index:material_ids)materials.push_back(&textures.at(index));
         Viewer viewer{meshes,terrain};
         const auto instance=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};wc.lpfnWndProc=window_proc;wc.hInstance=instance;wc.lpszClassName=L"Ep45MeshViewer";
@@ -114,7 +152,7 @@ int main(int argc,char** argv){
             WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,800,600,nullptr,nullptr,instance,&viewer);
         if(!window)throw std::runtime_error("Create viewer window failed");
         struct WindowOwner{HWND h;~WindowOwner(){if(IsWindow(h))DestroyWindow(h);}} owner{window};
-        viewer.start(window,tex);ShowWindow(window,smoke?SW_SHOWNOACTIVATE:SW_SHOW);
+        viewer.start(window,materials);ShowWindow(window,smoke?SW_SHOWNOACTIVATE:SW_SHOW);
         if(smoke){
             viewer.draw();
             viewer.camera.rotate(0.4,0.2);viewer.camera.zoom(1);
