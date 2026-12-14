@@ -5,6 +5,7 @@
 #include "terrain.hpp"
 #include "static_world.hpp"
 #include "region_scene.hpp"
+#include "environment.hpp"
 #include <charconv>
 #include <algorithm>
 #include <array>
@@ -20,10 +21,25 @@ int main(int argc,char** argv){
     const bool layered=argc==13&&std::string_view(argv[3])=="region-layered-info";
     const bool bake=argc==11&&std::string_view(argv[3])=="layer-rgba";
     const bool region=(argc==12&&std::string_view(argv[3])=="region-info")||layered;
+    const bool vani=argc==6&&(std::string_view(argv[3])=="vani-info"||std::string_view(argv[3])=="vani-obj");
     const bool materials=argc==6&&std::string_view(argv[3])=="terrain-textures";
-    if(argc!=5&&!region&&!bake&&!materials){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info PATH | terrain-textures WLD TEXTURE_ROOT | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT | region-layered-info ... TERRAIN_ROOT | layer-rgba WLD FALLBACK X Z NX NZ TERRAIN_ROOT\n";return 2;}
+    if(argc!=5&&!region&&!bake&&!materials&&!vani){std::cerr<<"Usage: ep45-client-decode SAH SAF dds-info|dds-rgba|tga-info|tga-rgba|monster-info|3do-info|3dc-info|cape-info|3do-obj|3dc-obj|cape-obj|wld-info|wld-materials|wld-objects|smod-info|wtr-info PATH | vani-info|vani-obj PATH FRAME | terrain-textures WLD TEXTURE_ROOT | region-info WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT | region-layered-info ... TERRAIN_ROOT | layer-rgba WLD FALLBACK X Z NX NZ TERRAIN_ROOT\n";return 2;}
     try{
         Archive a(argv[1],argv[2]);
+        if(vani){
+            std::string_view text=argv[5];std::uint32_t frame=0;
+            auto parsed=std::from_chars(text.data(),text.data()+text.size(),frame);
+            if(parsed.ec!=std::errc{}||parsed.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid VAni frame option");
+            const auto model=decode_vani_frame(a.read(argv[4]),frame);
+            if(std::string_view(argv[3])=="vani-obj"){
+                if(model.surfaces.size()!=1)throw std::invalid_argument("OBJ export requires one VAni surface");
+                write_obj(std::cout,model.surfaces.front());
+            }else{
+                std::cout<<"VAni frames="<<model.frames<<" selected="<<model.selected_frame<<" surfaces="<<model.surfaces.size()<<'\n';
+                for(std::size_t i=0;i<model.surfaces.size();++i)std::cout<<"surface="<<i<<" vertices="<<model.surfaces[i].vertices.size()<<" triangles="<<model.surfaces[i].indices.size()/3<<'\n';
+            }
+            return std::cout?0:1;
+        }
         if(materials){
             const auto terrain=Terrain::decode(a.read(argv[4]));
             const auto loaded=load_terrain_materials(a,terrain,argv[5]);
@@ -58,7 +74,16 @@ int main(int argc,char** argv){
             return std::cout?0:1;
         }
         auto data=a.read(argv[4]);std::string_view command=argv[3];
-        if(command=="wld-info"){
+        if(command=="wtr-info"){
+            const auto water=decode_wtr(data);
+            std::cout<<"WTR textures="<<water.textures.size()<<" unknown1="<<water.unknown1<<" unknown2="<<water.unknown2<<" unknown3="<<water.unknown3<<'\n';
+            for(std::size_t i=0;i<water.textures.size();++i){
+                std::cout<<"texture="<<i<<" name_hex=";
+                constexpr char hex[]="0123456789abcdef";
+                for(unsigned char c:water.textures[i])std::cout<<hex[c>>4]<<hex[c&15];
+                std::cout<<'\n';
+            }
+        }else if(command=="wld-info"){
             const auto terrain=Terrain::decode(data);
             float low=terrain.height(0,0),high=low;
             for(std::uint32_t x=0;x<terrain.grid_size();++x)for(std::uint32_t z=0;z<terrain.grid_size();++z){

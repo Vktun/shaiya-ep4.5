@@ -3,6 +3,7 @@
 #include "terrain_mesh.hpp"
 #include "static_world.hpp"
 #include "region_scene.hpp"
+#include "environment.hpp"
 #include "archive.hpp"
 #include <windowsx.h>
 #include <dxgi.h>
@@ -85,15 +86,16 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int main(int argc,char** argv){
-    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke] | wld-scene WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT [--smoke] | wld-layered WLD FALLBACK X Z NX NZ MODEL_ROOT TEXTURE_ROOT TERRAIN_ROOT [--smoke]\n";return 2;}
+    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS X Z NX NZ [--smoke] | wld-building WLD TERRAIN_DDS X Z NX NZ INSTANCE SMOD DDS_PER_SURFACE... [--smoke] | wld-scene WLD GROUND X Z NX NZ MODEL_ROOT TEXTURE_ROOT [--smoke] | wld-layered WLD FALLBACK X Z NX NZ MODEL_ROOT TEXTURE_ROOT TERRAIN_ROOT [--smoke] | wld-vani WLD GROUND X Z NX NZ GROUP INSTANCE VANI FRAME DDS_PER_SURFACE... [--smoke]\n";return 2;}
     try{
-        const std::string_view type=argv[3];const bool building=type=="wld-building";
+        const std::string_view type=argv[3];const bool animated=type=="wld-vani";
+        const bool building=type=="wld-building"||animated;
         const bool layered=type=="wld-layered";
         const bool automatic=type=="wld-scene"||layered;
         const bool terrain=type=="wld"||building||automatic;
         const bool smoke=std::string_view(argv[argc-1])=="--smoke";
         const int args=argc-(smoke?1:0);
-        if((building&&args<13)||(!building&&args!=(layered?13:automatic?12:terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
+        if((building&&args<(animated?15:13))||(!building&&args!=(layered?13:automatic?12:terrain?10:6)))throw std::invalid_argument("Invalid viewer arguments");
         if(!terrain&&type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
         resources::Archive archive(argv[1],argv[2]);
         std::vector<resources::Mesh> meshes;
@@ -118,8 +120,12 @@ int main(int argc,char** argv){
             meshes=resources::make_terrain_region(field,region);material_ids.resize(meshes.size(),0);
             if(building){
                 const auto objects=resources::decode_field_objects(bytes,field);
-                const auto& group=objects.groups[0];
-                const auto index=number(argv[10]);
+                const auto group_index=animated?number(argv[10]):0;
+                if(animated&&group_index!=4&&group_index!=5)throw std::invalid_argument("VAni group must be 4 or 5");
+                const auto& group=objects.groups[group_index];
+                const auto index=number(argv[animated?11:10]);
+                const auto model_path=argv[animated?12:11];
+                const int first_texture=animated?14:12;
                 if(index>=group.instances.size())throw std::invalid_argument("Building instance out of range");
                 const auto& placement=group.instances[index];
                 auto basename=[](std::string_view name){
@@ -127,22 +133,23 @@ int main(int argc,char** argv){
                     std::string result(name);for(auto& c:result)if(c>='A'&&c<='Z')c=static_cast<char>(c+32);
                     return result;
                 };
-                if(basename(group.assets[placement.asset])!=basename(argv[11]))
-                    throw std::invalid_argument("SMOD name differs from WLD building asset");
+                if(basename(group.assets[placement.asset])!=basename(model_path))
+                    throw std::invalid_argument("Model name differs from WLD asset");
                 if(placement.position[0]<2.0*region.x||placement.position[0]>2.0*(region.x+region.cells_x)||
                    placement.position[2]<2.0*region.z||placement.position[2]>2.0*(region.z+region.cells_z))
                     throw std::invalid_argument("Building origin outside selected preview region");
-                const auto model=resources::decode_smod(archive.read(argv[11]));
-                if(model.surfaces.empty()||model.surfaces.size()>16||args!=12+static_cast<int>(model.surfaces.size()))
-                    throw std::invalid_argument("Provide exactly one DDS path per SMOD surface (1..16)");
+                auto surfaces=animated?resources::decode_vani_frame(archive.read(model_path),number(argv[13])).surfaces:
+                    resources::decode_smod(archive.read(model_path)).surfaces;
+                if(surfaces.empty()||surfaces.size()>16||args!=first_texture+static_cast<int>(surfaces.size()))
+                    throw std::invalid_argument("Provide exactly one DDS path per model surface (1..16)");
                 std::uint64_t budget=std::uint64_t(meshes.size())*textures.front().rgba.size();
                 if(budget>64ULL*1024*1024)throw std::invalid_argument("Terrain texture budget exceeded");
-                for(std::size_t i=0;i<model.surfaces.size();++i){
+                for(std::size_t i=0;i<surfaces.size();++i){
                     // Explicit material paths; no guessed TGA/DDS or archive folder conversion.
-                    auto texture=resources::decode_dds(archive.read(argv[12+i]));
+                    auto texture=resources::decode_dds(archive.read(argv[first_texture+i]));
                     budget+=texture.rgba.size();
                     if(budget>64ULL*1024*1024)throw std::invalid_argument("Scene texture budget exceeded");
-                    meshes.push_back(resources::place_preview(model.surfaces[i],placement));
+                    meshes.push_back(resources::place_preview(surfaces[i],placement));
                     material_ids.push_back(textures.size());textures.push_back(std::move(texture));
                 }
             }

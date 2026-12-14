@@ -87,3 +87,15 @@ ep45-client-viewer.exe data.sah data.saf wld-layered World/0.wld Terrain/fallbac
 ``
 
 另有 `ep45-client-decode ... layer-rgba WLD FALLBACK X Z NX NZ TERRAIN_ROOT` 原始RGBA输出及 `region-layered-info ... MODEL_ROOT TEXTURE_ROOT TERRAIN_ROOT` CPU场景检查。路径仅示例。合成红蓝材质验证精确插值、子区域一致性、255、实际 TGA/DDS 及失败路径，Windows 增加离屏像素与窗口验收。真实 EP4.5 原版资源、材质权重与显示效果仍待对照验证。
+
+### VAni 环境顶点动画与 WTR 水面资源
+
+基于固定 Parsec MIT 版本 Vani/VaniMesh/VaniVertexFrame/Wtr 的布局，独立读取 VAni 中心、半径、包围盒、网格计数、帧计数、每表面纹理与三角索引、36字节逐帧顶点。检查完整文件及未选帧，但只保留所选帧，禁止越界帧和索引、非有限数据、未知骨骼字段。WTR 保留三个未知头字段和256字节纹理名称表，不推断水面高度或动画周期。
+
+```powershell
+ep45-client-decode.exe data.sah data.saf vani-info Entity/VAni/example.vani 0
+ep45-client-decode.exe data.sah data.saf wtr-info World/example.wtr
+ep45-client-viewer.exe data.sah data.saf wld-vani World/0.wld Terrain/ground.dds 0 0 128 128 4 0 Entity/VAni/example.vani 0 Entity/Texture/example.dds
+``
+
+wld-vani 在地形区域参数之后提供组号4或5、实例序号、与WLD引用 basename 一致的模型路径、帧号及每表面显式DDS。复用诊断方向基与统一深度缓冲，只展示选择的静态帧，不实现原版播放时序、插值、alpha混合、风动或全场景自动加载。单表面 vani-obj 可导出选帧。树木、草地专用格式和实际水面、天空均未确认，不以临时几何替代。真实素材未提供，合成资源测试待CI。
