@@ -32,3 +32,13 @@ python3 scripts/launch_local.py --isolated-test --config .local/launch.json --st
 ```
 
 该对象嵌入原 roster JSON；路径相对配置目录。Map ID 由调用方明确指定，文件名必须覆盖 Map.ini 同目录下 Map/*.svmap 的全部文件，不猜测文件名为 ID。NpcQuest.SData 和地图直接使用启动器实际资源路径。Item.SData 及 mobIds/mapIds 目录由调用方提供合法明文及经核对的 ID，不从 Monster.SData 行号推断。默认未配置时原行为不变。report 允许诊断发现但报告数量；require 为明确选择的严格门禁。两种策略均拒绝工具失败、无效结果及缺失输入，在 SQL 连接和启动前执行。子进程不继承 ETERNITY_DB_* / EP45_AUDIT_* 环境变量。该检查不是原版行为证明，不保证地图与 SQL ID 目录来源一致、不证明战斗或碰撞可用，也不替代 ep45-map-check。工具超时300秒，地图数上限512，为诊断限制。
+
+## 自动导出怪物及地图编号目录
+
+在受保护的本机隔离 SQL 环境中执行（沿用启动器 ETERNITY_DB_* 设置）：
+
+```bash
+python3 scripts/export_world_catalog.py --isolated-test --map-ini original/server/Data/Map.ini > .local/catalog.json
+```
+
+请输出到新文件，勿覆盖原版资源。工具先检查 Map.ini 的 BASE/MapCount、SET_ZONE_n/MapName 与实际文件，未指定 MapName 时使用编号加 .svmap；允许不同 ID 共用同一文件。Map ID 来源为配置而非 SQL 或文件名。SQL 先检查 PS_GameDefs.dbo.Mobs.MobID 可见性，再执行固定只读 SELECT TOP，不调用未知过程、不修改数据库；缺少该表/列即失败，不猜测替代结构。参考依据为固定 Eternity 9388749 的 definitions.cpp 中 MobID 字段及 map_config.cpp 中地图编号规则（仅参考契约，不复制源码）；原工程 tests/test_map_check.py 已包含共享 svmap 用例。输出 mobIds/mapIds 可直接供 audit_world 使用，maps 可复制进 resource_audit.maps；仍须检查额外未配置地图及目录是否覆盖。严格 INI 子集和 512 地图、100000 怪物预算是本工具约束；不等同原版 Win32 INI 解析，实际 SQL 表可见性与原版数据未验证。原版 map-check 使用向上取整位图长度的 81 格 fixture，而 Parsec 目前只接受整字节位图尺寸；因此不能将 Parsec 预检作为原版地图完整性的唯一门槛。

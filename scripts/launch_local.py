@@ -60,17 +60,16 @@ def audit_config(value, base):
     maps = value["maps"]
     if not isinstance(maps, list) or not 1 <= len(maps) <= 512:
         raise ValueError("Expected 1 to 512 explicit map mappings")
-    ids, names = set(), set()
+    ids = set()
     for mapping in maps:
         if not isinstance(mapping, dict) or set(mapping) != {"id", "file"}:
             raise ValueError("Invalid map mapping")
         mid, name = mapping["id"], mapping["file"]
         if type(mid) is not int or not 0 <= mid <= 0xffffffff or mid in ids:
             raise ValueError("Invalid or duplicate map ID")
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.svmap", name) or name in names:
-            raise ValueError("Invalid or duplicate map filename")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.svmap", name):
+            raise ValueError("Invalid map filename")
         ids.add(mid)
-        names.add(name)
     return result
 
 

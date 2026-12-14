@@ -122,6 +122,18 @@ class LaunchTests(unittest.TestCase):
         runner.return_value.stdout = '{"nativeBehaviorVerified":false,"issues":[]}'
         self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),0)
 
+    def test_resource_audit_aliases(self):
+        value = self.audit_fixture()
+        value["resource_audit"]["maps"].append({"id":1,"file":"0.svmap"})
+        # Re-read through the actual config validator.
+        raw = json.loads(self.cfg.read_text())
+        raw["resource_audit"]["maps"] = value["resource_audit"]["maps"]
+        value = self.read(raw)
+        runner = Mock(return_value=Mock(returncode=0,stdout='{"nativeBehaviorVerified":false,"issues":[]}'))
+        self.assertEqual(run_resource_audit(value,self.root/"Map.ini",runner),0)
+        self.assertEqual(runner.call_args.args[0][-6:],["--map","0",str(self.root/"Map/0.svmap"),
+                                                      "--map","1",str(self.root/"Map/0.svmap")])
+
     def test_resource_audit_failure_and_incomplete_mapping(self):
         value = self.audit_fixture()
         runner = Mock(return_value=Mock(returncode=2,stdout=""))
