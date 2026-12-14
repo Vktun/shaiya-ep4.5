@@ -18,10 +18,12 @@ int main(){
         ZoneObservation zone(73);
         reject([&]{zone.self();});
         zone.receive(view(74));
-        zone.receive(player);zone.receive(Bytes{0x1c,5,73,0,0,0,3,4});
+        zone.receive(player);auto snapshot=player;snapshot[6]=0;zone.receive(snapshot);
+        zone.receive(Bytes{0x1c,5,0,0,0,0,3,4}); // Unspecified snapshot bytes.
+        zone.receive(Bytes{0x1c,5,73,0,0,0,3,4});
         zone.receive(Bytes{0x51,4,1,0,0});check(!zone.complete());
         zone.receive(Bytes{0x51,4,0,1,2});
-        check(zone.complete()&&zone.self().id==73&&zone.move_speed()==4&&zone.weather_power()==2&&zone.other_packets()==2);
+        check(zone.complete()&&zone.self().id==73&&zone.move_speed()==4&&zone.weather_power()==2&&zone.other_packets()==3&&zone.scene().entities(SceneKind::player).size()==2);
         reject([&]{zone.receive(player);});
         ZoneObservation missing(73);missing.receive(view(74));missing.receive(Bytes{0x1c,5,73,0,0,0,3,4});
         reject([&]{missing.receive(Bytes{0x51,4,0,0,0});});

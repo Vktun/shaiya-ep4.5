@@ -283,6 +283,12 @@ int main(int argc,char** argv){
                          <<" AttackSpeed="<<unsigned(observation.attack_speed())
                          <<" MoveSpeed="<<unsigned(observation.move_speed())
                          <<" Weather="<<unsigned(observation.weather_type())
+                         <<" Players="<<observation.scene().entities(SceneKind::player).size()
+                         <<" NPCs="<<observation.scene().entities(SceneKind::npc).size()
+                         <<" Mobs="<<observation.scene().entities(SceneKind::mob).size()
+                         <<" Items="<<observation.scene().entities(SceneKind::item).size()
+                         <<" Corpses="<<observation.scene().entities(SceneKind::corpse).size()
+                         <<" Doors="<<observation.scene().doors().size()
                          <<" OtherPackets="<<observation.other_packets()<<'\n';
             }
             // No automatic cipher detection or gameplay. Selection/admission can affect SQL.
