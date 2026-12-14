@@ -221,3 +221,31 @@ target_link_libraries(ep45-reference-vertical_combat_skill_tail-test PRIVATE ete
 add_executable(ep45-reference-vertical_combat_item_option-test "${REFERENCE}/tests/vertical_combat_item_option_unit.cpp")
 target_include_directories(ep45-reference-vertical_combat_item_option-test PRIVATE "${REFERENCE}/tests")
 target_link_libraries(ep45-reference-vertical_combat_item_option-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-user_skill_runtime_strike-test "${REFERENCE}/tests/user_skill_runtime_strike_unit.cpp")
+target_include_directories(ep45-reference-user_skill_runtime_strike-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-user_skill_runtime_strike-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-effect_timers-test "${REFERENCE}/tests/effect_timers_unit.cpp")
+target_include_directories(ep45-reference-effect_timers-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-effect_timers-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-effect_cycle-test "${REFERENCE}/tests/effect_cycle_unit.cpp")
+target_include_directories(ep45-reference-effect_cycle-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-effect_cycle-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_applied_skills_application-test "${REFERENCE}/tests/mob_applied_skills_application_unit.cpp")
+target_include_directories(ep45-reference-mob_applied_skills_application-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_applied_skills_application-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_applied_skills_expiration-test "${REFERENCE}/tests/mob_applied_skills_expiration_unit.cpp")
+target_include_directories(ep45-reference-mob_applied_skills_expiration-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_applied_skills_expiration-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_applied_skills_time_damage-test "${REFERENCE}/tests/mob_applied_skills_time_damage_unit.cpp")
+target_include_directories(ep45-reference-mob_applied_skills_time_damage-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_applied_skills_time_damage-test PRIVATE eternity_game)
+
+add_executable(ep45-reference-mob_applied_skills_catalog_lifecycle-test "${REFERENCE}/tests/mob_applied_skills_catalog_lifecycle_unit.cpp")
+target_include_directories(ep45-reference-mob_applied_skills_catalog_lifecycle-test PRIVATE "${REFERENCE}/tests")
+target_link_libraries(ep45-reference-mob_applied_skills_catalog_lifecycle-test PRIVATE eternity_game)

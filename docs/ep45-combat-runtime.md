@@ -67,3 +67,7 @@ make_combat_resolver 将实际 ResolveCombatInputs 适配为 WorldScheduleInputs
 ## 技能命中与物品触发共享 Graph
 
 新增 skill_effect_binding.cpp，固定 bind_skills 只提供真实 SkillEffectPorts；make_retained_skill_effects 从当前战斗 Graph 直接组合固定上游 VerticalCombatSkillRuntimeDamage、VerticalCombatItemOptionSkillServices 和 VerticalCombatItemOptionBoundWorld，使用同一 runtime/RNG/element/zone/hit/range/view/targeting。普通攻击和技能攻击共用同一 item-option world，guard 必须别名实际 Actor 的递归标记；不引入第二次命中/伤害计算。上游处理命中、主/追加伤害、耐久、消耗、怪物状态及已绑定的效果路径。剩余用户/怪物技能效果、实际技能记录与槽位、队伍消耗、strike、FSM、jewel/level100 skill、玩家死亡仍需要真实 provider；不能把这些回调填成空实现。增加六组授权 oracle 回归入口及 concrete 编译检查；未执行授权构建或原版客户端测试。未实现新的技能 opcode、治疗或范围效果算法。
+
+## 玩家技能连击与怪物状态归属
+
+本轮固定 skill_effect_binding 的 Strike 与 Slots 为当前战斗 Graph 的成员。Strike 直接复用固定上游 VerticalCombatUserSelfDamageWorld，使用同一 view 和 SkillDefinitions 执行原版连击广播与自伤；剩余 PvP hit、forced death、range/range_select 由实际 provider 提供，先检查同一区域 Actor 指针，不伪造治疗/群体效果。Slots 包装实际原版技能槽 resolver，要求实际 zone mob、WorldAssets template、同一 catalog 和精确 SkillDefinition 指针；不能把客户端技能 ID 当 mob allocated slot。上游 MobAppliedSkillsCatalog 没有暴露自身 catalog accessor，必须由世界初始化保持同一 owner，当前不能独立证明此身份。原版 effect cycle 与 mob keep/expire 已由 WorldRoot 既有帧相位执行，不新增调度器。追加七组授权上游 oracle/生命周期回归入口（strike、timer、cycle、application、expiration、time_damage、catalog_lifecycle）；新增适配进入 whole-archive 并有 concrete static_assert，未获授权执行构建/测试。真实治疗入口、用户 Buff admission、完整范围选择、真实持续伤害/死亡与客户端仍待联调。

@@ -161,7 +161,12 @@ struct SkillEffectPorts {
     std::shared_ptr<game::VerticalCombatSkillSlotServices> slots;
     std::shared_ptr<game::UserSkillSpendGroupWorld> group;
     std::shared_ptr<const game::VerticalCombatUserSkillRecordSource> records;
-    std::shared_ptr<game::UserSkillStrikeWorld> strike;
+    // Remaining user-strike continuations only. Multi-hit announcement
+    // and self-damage use the pinned same-graph upstream implementations.
+    std::function<void(game::Actor&,game::Actor&,const game::UserSkillDefinition&,bool,bool)> strike_hit;
+    std::function<void(game::Actor&,game::Actor*,const game::UserSkillDefinition&)> strike_range;
+    std::function<void(game::Actor&,game::Actor*,const game::UserSkillDefinition&)> strike_range_select;
+    std::function<void(game::Actor&,bool)> strike_death;
     std::shared_ptr<game::VerticalCombatMobStopWorld> stop;
     // Alias the actual actor's retained recursion guard, never a new byte.
     std::shared_ptr<std::uint8_t> option_guard;
