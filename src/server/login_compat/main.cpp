@@ -1,4 +1,5 @@
 #include "identity_gate.hpp"
+#include "login_limiter.hpp"
 #include "eternity/net/login_server.hpp"
 #include "eternity/storage/sql_server.hpp"
 #include <asio.hpp>
@@ -49,6 +50,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Initialize the local credential store first");
         auto gate = std::make_shared<const ep45::auth::IdentityGate>(std::move(store),
             [config](std::int32_t uid, std::string_view name) { return matches(config, uid, name); });
+        auto limiter = std::make_shared<ep45::auth::LoginLimiter>();
         asio::io_context io;
         eternity::net::LoginServerOptions options;
         options.address = "127.0.0.1";
@@ -58,8 +60,11 @@ int main(int argc, char** argv) {
         // This probe cannot transfer a session to a live world.
         options.realms = {{0, 2, 0, 16, "EP4.5 Test"}};
         eternity::net::LoginServer server(io, options,
-            [gate](const eternity::auth::Credentials& credentials, std::uint64_t session_id,
-                   const std::string&) -> eternity::auth::LoginResult {
+            [gate, limiter](const eternity::auth::Credentials& credentials, std::uint64_t session_id,
+                   const std::string& ip) -> eternity::auth::LoginResult {
+                try {
+                    if (!limiter->admit(credentials.username, ip)) return {-3, 0};
+                } catch (...) { return {-3, 0}; }
                 const auto result = gate->authenticate(credentials.username, credentials.password, session_id);
                 return {result.status, result.user_uid};
             });
