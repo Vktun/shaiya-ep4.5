@@ -26,6 +26,7 @@ bash scripts/build-ep45.sh
 - [在线服务生命周期](docs/ep45-runtime-lifecycle.md)
 - [真实世界组装绑定](docs/ep45-live-world-binding.md)
 - [地图对象池与服务绑定](docs/ep45-zone-objects.md)
+- [怪物池及持续技能运行时](docs/ep45-mob-runtime.md)
 - [开发路线图](ROADMAP.md)
 - [开发约束](AGENTS.md)
 - [参考项目索引](references/README.md)
