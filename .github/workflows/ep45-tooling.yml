@@ -8,6 +8,7 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'src/server/**'
+      - 'src/client/**'
       - '.github/workflows/ep45-tooling.yml'
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'src/server/**'
+      - 'src/client/**'
       - '.github/workflows/ep45-tooling.yml'
 permissions:
   contents: read

@@ -56,6 +56,10 @@ struct Connection {
     }
     ~Connection(){if(fd!=invalid)close_socket(fd);}
     Connection(const Connection&)=delete;
+    void expect_close(){
+        char b=0;
+        if(::recv(fd,&b,1,0)!=0)throw std::runtime_error("Expected server TCP close");
+    }
     void read(std::span<std::uint8_t> remaining){
         while(!remaining.empty()){
             auto n=::recv(fd,reinterpret_cast<char*>(remaining.data()),static_cast<int>(remaining.size()),0);
@@ -87,6 +91,17 @@ struct Connection {
         }
     }
 };
+struct Wipe {
+    Bytes& value;
+    ~Wipe(){if(!value.empty())OPENSSL_cleanse(value.data(),value.size());}
+};
+unsigned parse_number(std::string_view text,unsigned minimum,unsigned maximum){
+    unsigned value=0;
+    const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value);
+    if(parsed.ec!=std::errc{}||parsed.ptr!=text.data()+text.size()||value<minimum||value>maximum)
+        throw std::invalid_argument("Invalid numeric option");
+    return value;
+}
 struct Password {
     std::string value;
     ~Password(){if(!value.empty())OPENSSL_cleanse(value.data(),value.size());}
@@ -115,15 +130,15 @@ void read_password(Password& password){
 }
 int main(int argc,char** argv){
     const std::string_view mode=argc>1?argv[1]:"";
-    if((mode!="--greeting-only"&&mode!="--login")||argc!=3){
-        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT (127.0.0.1 only)\n";
+    const bool roster_mode=mode=="--roster";
+    if(!((argc==3&&(mode=="--greeting-only"||mode=="--login"))||(argc==5&&roster_mode))){
+        std::cerr<<"Usage: ep45-client-login --greeting-only|--login PORT | --roster LOGIN_PORT WORLD_PORT REALM_ID (127.0.0.1 only)\n";
         return 2;
     }
-    const std::string_view text=argv[2];
-    unsigned port=0;
-    auto parsed=std::from_chars(text.data(),text.data()+text.size(),port);
-    if(parsed.ec!=std::errc{}||parsed.ptr!=text.data()+text.size()||port<1||port>65535)return 2;
     try{
+        const auto port=parse_number(argv[2],1,65535);
+        const auto world_port=roster_mode?parse_number(argv[3],1,65535):0;
+        const auto selected=roster_mode?parse_number(argv[4],0,253):0;
         [[maybe_unused]] Platform platform;
         Connection socket(port);
         auto key=read_advertisement(socket.packet());
@@ -137,18 +152,50 @@ int main(int argc,char** argv){
         auto request=exchange.credentials(name,password.value);
         OPENSSL_cleanse(password.value.data(),password.value.size());password.value.clear();
         socket.send_packet(exchange.request());socket.send_packet(request);
-        auto reply=socket.packet();exchange.decrypt(reply);
-        const auto result=read_login_reply(reply);
+        auto reply=socket.packet();Wipe wipe_reply{reply};exchange.decrypt(reply);
+        const auto result=exchange.accept_login(reply);
         OPENSSL_cleanse(reply.data(),reply.size());
         std::cout<<"Login result="<<unsigned(result.result)<<" UID="<<result.uid<<'\n';
         if(result.result!=0)return 1;
-        // One packet is enough for the current single-realm local server.
-        // No world selection, session transfer or gameplay is implemented.
+        // Current local server advertises exactly one list packet.
         auto list=socket.packet();exchange.decrypt(list);
-        for(const auto& realm:read_realm_list(list))
+        const auto realms=read_realm_list(list);
+        bool available=false;
+        for(const auto& realm:realms){
+            if(realm.id==selected&&realm.status==0)available=true;
             std::cout<<"Realm "<<unsigned(realm.id)<<" status="<<unsigned(realm.status)
                      <<" users="<<realm.users<<" capacity="<<realm.capacity<<'\n';
-        std::cout<<"First realm list packet received. No world session requested.\n";
+        }
+        if(!roster_mode){
+            std::cout<<"First realm list packet received. No world session requested.\n";
+            return 0;
+        }
+        if(!available){std::cerr<<"Requested realm unavailable in first list\n";return 1;}
+        socket.send_packet(exchange.select_realm(static_cast<std::uint8_t>(selected)));
+        auto selection=socket.packet();exchange.decrypt(selection);
+        if(!exchange.accept_selection(selection)){std::cerr<<"Realm selection refused\n";return 1;}
+        socket.send_packet(exchange.close_request());
+        socket.expect_close();
+        auto session=exchange.take_world();
+        Connection world(world_port);
+        {
+            auto claim=session->take_claim();Wipe wipe_claim{claim};
+            world.send_packet(claim);
+        }
+        auto greeting=world.packet();session->decrypt(greeting);session->accept_greeting(greeting);
+        Roster roster;
+        for(unsigned n=0;n<6;++n){auto packet=world.packet();session->decrypt(packet);roster.receive(packet);}
+        if(!roster.complete())throw std::runtime_error("Incomplete roster");
+        std::cout<<"Country="<<unsigned(roster.country())<<" MaxGrow="<<unsigned(roster.max_grow())<<'\n';
+        for(std::size_t i=0;i<roster.slots().size();++i){
+            const auto& slot=roster.slots()[i];
+            std::cout<<"Slot "<<i;
+            if(slot.id)std::cout<<" CharID="<<slot.id<<" level="<<slot.level<<" map="<<slot.map;
+            else std::cout<<" empty";
+            std::cout<<'\n';
+        }
+        world.send_packet(session->close_request());world.expect_close();
+        std::cout<<"Five-slot roster received; world session closed. No map entry.\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }

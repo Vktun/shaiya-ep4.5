@@ -19,4 +19,10 @@ if(BUILD_TESTING)
     add_test(NAME ep45-client-tcp-smoke COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_tcp_smoke.py" "$<TARGET_FILE:ep45-client-login>")
     set_tests_properties(ep45-client-tcp-smoke PROPERTIES TIMEOUT 30)
+    add_executable(ep45-client-handoff-peer handoff_peer.cpp)
+    target_link_libraries(ep45-client-handoff-peer PRIVATE ep45-client-protocol)
+    add_test(NAME ep45-client-handoff-smoke COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/client_handoff_smoke.py"
+        "$<TARGET_FILE:ep45-client-login>" "$<TARGET_FILE:ep45-client-handoff-peer>")
+    set_tests_properties(ep45-client-handoff-smoke PROPERTIES TIMEOUT 45)
 endif()

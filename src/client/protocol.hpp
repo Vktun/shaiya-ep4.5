@@ -30,6 +30,11 @@ private:
     struct State;
     std::unique_ptr<State> state_;
 };
+struct LoginReply {
+    std::uint8_t result,permission;
+    std::uint32_t uid;
+};
+struct WorldExchange;
 class LoginExchange {
 public:
     explicit LoginExchange(const PublicKey& server);
@@ -39,14 +44,58 @@ public:
     const Bytes& request() const {return request_;}
     Bytes credentials(std::string_view name,std::string_view password);
     void decrypt(std::span<std::uint8_t> message);
+    LoginReply accept_login(View payload);
+    Bytes select_realm(std::uint8_t realm,std::uint32_t version=0xffffffffU);
+    bool accept_selection(View payload);
+    Bytes close_request();
+    std::unique_ptr<WorldExchange> take_world();
 private:
     Bytes request_;
     std::unique_ptr<CounterStream> outbound_,inbound_;
-    bool submitted_=false;
+    enum class Stage { initial, credentials, authenticated, selecting, transferred, closing, consumed, rejected };
+    Stage stage_=Stage::initial;
+    Block key_{},iv_{},token_{};
+    std::uint32_t uid_=0;
+    std::uint8_t selected_=255;
 };
-struct LoginReply {
-    std::uint8_t result,permission;
-    std::uint32_t uid;
+struct WorldExchange {
+    ~WorldExchange();
+    WorldExchange(const WorldExchange&)=delete;
+    WorldExchange& operator=(const WorldExchange&)=delete;
+    Bytes take_claim();
+    void decrypt(std::span<std::uint8_t> message);
+    void accept_greeting(View payload);
+    Bytes close_request();
+private:
+    friend class LoginExchange;
+    WorldExchange(const Block& key,const Block& iv,std::uint32_t uid,const Block& token);
+    CounterStream outbound_,inbound_;
+    std::uint32_t uid_;
+    Block token_;
+    enum class Stage { initial, claiming, roster, closed };
+    Stage stage_=Stage::initial;
+};
+struct Character {
+    std::uint32_t id=0;
+    std::uint16_t level=0,map=0;
+    std::uint8_t family=0,grow=0,job=0,sex=0;
+    std::array<std::uint16_t,9> stats{};
+    std::array<std::uint8_t,8> equipment_type{},equipment_id{};
+    std::string name;
+    bool pending_delete=false,rename=false;
+};
+class Roster {
+public:
+    void receive(View payload);
+    bool complete() const noexcept;
+    std::uint8_t country() const {return country_;}
+    std::uint8_t max_grow() const {return max_grow_;}
+    const std::array<Character,5>& slots() const {return slots_;}
+private:
+    bool country_received_=false;
+    std::uint8_t country_=2,max_grow_=0;
+    std::array<bool,5> seen_{};
+    std::array<Character,5> slots_{};
 };
 LoginReply read_login_reply(View payload);
 struct Realm {

@@ -12,6 +12,12 @@ namespace ep45::client {
 namespace {
 void demand(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 unsigned word(View data,std::size_t i){return unsigned(data[i])|(unsigned(data[i+1])<<8);}
+std::uint32_t dword(View p,std::size_t i){
+    return std::uint32_t(word(p,i))|(std::uint32_t(word(p,i+2))<<16);
+}
+void append_dword(Bytes& p,std::uint32_t value){
+    for(unsigned i=0;i<4;++i)p.push_back(static_cast<std::uint8_t>(value>>(8*i)));
+}
 bool printable(std::string_view input){
     return !input.empty()&&input.size()<=12&&std::all_of(input.begin(),input.end(),
         [](unsigned char c){return c>=33&&c<=126;});
@@ -20,6 +26,15 @@ template<std::size_t N> struct Secret {
     std::array<std::uint8_t,N> bytes{};
     ~Secret(){OPENSSL_cleanse(bytes.data(),bytes.size());}
 };
+Block world_iv(const Block& iv){
+    Secret<32> digest;
+    unsigned length=0;
+    demand(EVP_Digest(iv.data(),iv.size(),digest.bytes.data(),&length,EVP_sha256(),nullptr)==1&&length==32,
+           "World IV derivation failed");
+    Block result{};
+    std::copy_n(digest.bytes.begin(),16,result.begin());
+    return result;
+}
 using Num=std::unique_ptr<BIGNUM,decltype(&BN_clear_free)>;
 Num number(View bytes){return Num(BN_lebin2bn(bytes.data(),static_cast<int>(bytes.size()),nullptr),BN_clear_free);}
 void validate_key(const PublicKey& key){
@@ -106,21 +121,116 @@ LoginExchange::LoginExchange(const PublicKey& server){
     std::copy_n(digest.bytes.begin()+16,16,iv.bytes.begin());
     outbound_=std::make_unique<CounterStream>(key.bytes,iv.bytes);
     inbound_=std::make_unique<CounterStream>(key.bytes,iv.bytes);
+    key_=key.bytes;iv_=iv.bytes;
 }
-LoginExchange::~LoginExchange()=default;
+LoginExchange::~LoginExchange(){
+    OPENSSL_cleanse(key_.data(),key_.size());
+    OPENSSL_cleanse(iv_.data(),iv_.size());
+    OPENSSL_cleanse(token_.data(),token_.size());
+}
 Bytes LoginExchange::credentials(std::string_view name,std::string_view password){
-    demand(!submitted_&&printable(name)&&printable(password),"Invalid or repeated credentials");
+    demand(stage_==Stage::initial&&printable(name)&&printable(password),"Invalid or repeated credentials");
     Secret<47> packet;
     packet.bytes[0]=2;packet.bytes[1]=0xa1;
     std::copy(name.begin(),name.end(),packet.bytes.begin()+2);
     std::copy(password.begin(),password.end(),packet.bytes.begin()+34);
-    submitted_=true;
+    stage_=Stage::credentials;
     outbound_->apply(packet.bytes);
     return Bytes(packet.bytes.begin(),packet.bytes.end());
 }
 void LoginExchange::decrypt(std::span<std::uint8_t> message){
-    demand(submitted_,"No credentials submitted");
+    demand(stage_==Stage::credentials||stage_==Stage::authenticated||stage_==Stage::selecting,"Unexpected login receive state");
     inbound_->apply(message);
+}
+LoginReply LoginExchange::accept_login(View payload){
+    demand(stage_==Stage::credentials,"Unexpected login response state");
+    const auto result=read_login_reply(payload);
+    if(result.result!=0){stage_=Stage::rejected;return result;}
+    uid_=result.uid;
+    std::copy_n(payload.begin()+8,16,token_.begin());
+    stage_=Stage::authenticated;
+    return result;
+}
+Bytes LoginExchange::select_realm(std::uint8_t realm,std::uint32_t version){
+    demand(stage_==Stage::authenticated&&realm<254,"Invalid realm selection state");
+    Bytes request{2,0xa2,realm};append_dword(request,version);
+    selected_=realm;stage_=Stage::selecting;
+    outbound_->apply(request);return request;
+}
+bool LoginExchange::accept_selection(View p){
+    demand(stage_==Stage::selecting&&p.size()==7&&word(p,0)==0xa202,"Unexpected realm reply");
+    stage_=Stage::rejected; // fail closed on refusal or mismatch
+    if(p[2]>=0xfc)return false;
+    demand(p[2]==selected_&&p[3]==127&&p[4]==0&&p[5]==0&&p[6]==1,"Refused unexpected/non-local world endpoint");
+    stage_=Stage::transferred;return true;
+}
+Bytes LoginExchange::close_request(){
+    demand(stage_==Stage::transferred,"Realm not transferred");
+    Bytes packet{2,0};outbound_->apply(packet);stage_=Stage::closing;return packet;
+}
+std::unique_ptr<WorldExchange> LoginExchange::take_world(){
+    demand(stage_==Stage::closing,"World handoff not ready or already consumed");
+    Secret<16> derived;
+    derived.bytes=world_iv(iv_);
+    auto result=std::unique_ptr<WorldExchange>(new WorldExchange(key_,derived.bytes,uid_,token_));
+    stage_=Stage::consumed;
+    OPENSSL_cleanse(token_.data(),token_.size());
+    OPENSSL_cleanse(key_.data(),key_.size());OPENSSL_cleanse(iv_.data(),iv_.size());
+    outbound_.reset();inbound_.reset();return result;
+}
+WorldExchange::WorldExchange(const Block& key,const Block& iv,std::uint32_t uid,const Block& token)
+    :outbound_(key,iv),inbound_(key,iv),uid_(uid),token_(token){}
+WorldExchange::~WorldExchange(){OPENSSL_cleanse(token_.data(),token_.size());}
+Bytes WorldExchange::take_claim(){
+    demand(stage_==Stage::initial,"World claim already consumed");
+    Bytes claim{1,0xa3};append_dword(claim,uid_);
+    claim.insert(claim.end(),token_.begin(),token_.end());
+    OPENSSL_cleanse(token_.data(),token_.size());
+    stage_=Stage::claiming;return claim;
+}
+void WorldExchange::decrypt(std::span<std::uint8_t> p){
+    demand(stage_==Stage::claiming||stage_==Stage::roster,"World receive outside session");
+    inbound_.apply(p);
+}
+void WorldExchange::accept_greeting(View p){
+    demand(stage_==Stage::claiming&&p.size()==20&&word(p,0)==0xa301&&p[2]==0&&p[3]==2,
+           "World greeting rejected or unsupported cipher mode");
+    // XOR seed is not used until actual world entry, which is not implemented.
+    stage_=Stage::roster;
+}
+Bytes WorldExchange::close_request(){
+    demand(stage_==Stage::roster,"World roster session not established");
+    Bytes packet{2,0};outbound_.apply(packet);stage_=Stage::closed;return packet;
+}
+void Roster::receive(View p){
+    demand(!complete()&&p.size()>=2,"Unexpected roster packet");
+    if(word(p,0)==0x0109){
+        demand(!country_received_&&p.size()==4&&p[2]<=2&&p[3]<=3,"Invalid country/growth packet");
+        country_=p[2];max_grow_=p[3];country_received_=true;return;
+    }
+    demand(country_received_&&word(p,0)==0x0101&&(p.size()==7||p.size()==83)&&p[2]<5,
+           "Invalid character slot packet");
+    const auto index=p[2];demand(!seen_[index],"Duplicate character slot");
+    Character character;character.id=dword(p,3);
+    if(p.size()==7){demand(character.id==0,"Nonempty short character slot");}
+    else {
+        demand(character.id!=0,"Missing character ID");
+        for(const auto& existing:slots_)demand(existing.id!=character.id,"Duplicate character ID");
+        character.level=static_cast<std::uint16_t>(word(p,11));
+        character.family=p[13];character.grow=p[14];character.job=p[18];character.sex=p[19];
+        character.map=static_cast<std::uint16_t>(word(p,20));
+        for(std::size_t i=0;i<character.stats.size();++i)character.stats[i]=static_cast<std::uint16_t>(word(p,22+2*i));
+        std::copy_n(p.begin()+40,8,character.equipment_type.begin());
+        std::copy_n(p.begin()+48,8,character.equipment_id.begin());
+        const auto begin=p.begin()+56,limit=p.begin()+75;
+        character.name.assign(begin,std::find(begin,limit,0)); // 19 bytes, flags at 75/76
+        demand(!character.name.empty()&&p[75]<=1&&p[76]<=1,"Invalid character name/flags");
+        character.pending_delete=p[75]!=0;character.rename=p[76]!=0;
+    }
+    slots_[index]=std::move(character);seen_[index]=true;
+}
+bool Roster::complete() const noexcept{
+    return country_received_&&std::all_of(seen_.begin(),seen_.end(),[](bool v){return v;});
 }
 LoginReply read_login_reply(View p){
     demand(p.size()==24&&word(p,0)==0xa102,"Unexpected login reply");
