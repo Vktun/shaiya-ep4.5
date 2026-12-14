@@ -7,6 +7,8 @@
 #include "eternity/game/world_assets.hpp"
 #include "eternity/game/user_priority_area.hpp"
 #include "eternity/game/vertical_world_session.hpp"
+#include "eternity/game/user_skill_runtime_equipment.hpp"
+#include <algorithm>
 #include "eternity/game/mob_drops_delivery.hpp"
 #include "eternity/game/item_ids.hpp"
 #include "eternity/game/mob_drops_catalog.hpp"
@@ -20,6 +22,59 @@
 
 namespace ep45::world {
 
+// A read-only, canonical weapon/shield borrow. A value-only mirror is not
+// absence: fail closed rather than accepting or denying a skill incorrectly.
+// Caller holds the Actor/pool/catalog and forbids destructive reentry while
+// the upstream eligibility function consumes this synchronous pointer.
+inline const game::GroundItem* retained_skill_equipment(game::Actor& actor,
+    std::uint16_t slot,const game::ItemDefinitions& definitions,game::GroundItemPool& pool) {
+    if(slot!=5&&slot!=6) throw std::out_of_range("Original skill equipment slot");
+    auto held=actor.retained_inventory_item(0,slot);
+    if(!held) {
+        if(!actor.inventory_slot_empty(0,slot))
+            throw std::logic_error("Skill equipment has only a value mirror");
+        return nullptr;
+    }
+    auto* item=held->item;
+    if(!item||held->pool!=&pool||!pool.is_allocated(*item)||item->zone||item->cell||
+       item->item.bag!=0||item->item.slot!=slot||!item->definition||
+       definitions.find(item->item.type,item->item.type_id)!=item->definition||
+       item->item.id!=item->definition->id)
+        throw std::logic_error("Foreign or detached skill equipment");
+    const auto& inventory=actor.inventory();
+    const auto matches=[&](const game::PlayerItem& row){return row.bag==0&&row.slot==slot;};
+    const auto mirror=std::find_if(inventory.begin(),inventory.end(),matches);
+    if(mirror==inventory.end()||std::count_if(inventory.begin(),inventory.end(),matches)!=1||
+       mirror->uid!=item->item.uid||mirror->id!=item->item.id||
+       mirror->type!=item->item.type||mirror->type_id!=item->item.type_id)
+        throw std::logic_error("Skill equipment mirror identity mismatch");
+    return item;
+}
+
+// Reuse upstream final resource/equipment/readiness ordering, including the
+// original rejection packet and weapon permission table. Other effect/use
+// and range services remain mandatory. Never construct a second Actor.
+class RetainedSkillEligibilityServices:public game::UserSkillRuntimeEligibilityServices {
+public:
+    RetainedSkillEligibilityServices(game::Actor& actor,
+        std::shared_ptr<const game::WorldAssets> assets,std::shared_ptr<game::GroundItemPool> pool)
+        :actor_(actor),assets_(std::move(assets)),pool_(std::move(pool)) {
+        if(!assets_||!pool_) throw std::invalid_argument("Missing skill equipment owners");
+    }
+    bool matches(const game::Actor& actor,const game::WorldAssets& assets,
+                 const game::GroundItemPool& pool) const noexcept {
+        return &actor_==&actor&&assets_.get()==&assets&&pool_.get()==&pool;
+    }
+    const game::GroundItem* equipped(game::Actor& actor,std::uint16_t slot) final {
+        if(&actor!=&actor_) throw std::logic_error("Foreign skill equipment actor");
+        return retained_skill_equipment(actor,slot,assets_->items,*pool_);
+    }
+private:
+    game::Actor& actor_;
+    std::shared_ptr<const game::WorldAssets> assets_;
+    std::shared_ptr<game::GroundItemPool> pool_;
+};
+
 // Factories bind the existing learned-skill runtime and item-option guard.
 // They borrow this poll's actual hit/range/view services, not copied combat
 // state. Neither construction nor the lookup may execute gameplay.
@@ -32,10 +87,12 @@ struct SkillCombatInputs {
     game::VerticalCombatView& view;
     game::MobTargetingZone& targeting;
     game::VerticalCombatRangedPassive& passive;
+    const std::shared_ptr<const game::WorldAssets>& assets;
+    const std::shared_ptr<game::GroundItemPool>& inventory_pool;
 };
 struct SkillCombatOwners {
     std::shared_ptr<void> lifetime;
-    std::shared_ptr<game::UserSkillUseServices> use;
+    std::shared_ptr<RetainedSkillEligibilityServices> use;
     std::shared_ptr<game::VerticalCombatItemOptionWorld> item_options;
 };
 
@@ -420,6 +477,8 @@ struct CombatRuntimeInputs {
     std::shared_ptr<game::MobTargetingZoneWorld> targeting;
     std::shared_ptr<game::UserPriorityAreaServices> priority;
     std::shared_ptr<game::UserSkillRuntime> skills;
+    // Same world pool used by Actor restoration, pickup and mob drops.
+    std::shared_ptr<game::GroundItemPool> inventory_pool;
     std::shared_ptr<game::ActorActionWorld> actions;
     std::function<game::MobAppliedSkillEffectServices&(game::MobRuntime&)> sleep_effects;
     std::function<void(game::MobRuntime&,std::uint32_t)> log_damage;
