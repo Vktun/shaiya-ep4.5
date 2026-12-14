@@ -37,4 +37,17 @@ Mesh make_terrain_mesh(const Terrain& t,TerrainPatch patch){
     }
     return mesh;
 }
+std::vector<Mesh> make_terrain_region(const Terrain& t,TerrainPatch region){
+    const auto grid=t.grid_size();
+    if(grid<2||region.x>=grid-1||region.z>=grid-1||!region.cells_x||!region.cells_z||
+       region.cells_x>512||region.cells_z>512||
+       region.cells_x>grid-1-region.x||region.cells_z>grid-1-region.z)
+        throw std::invalid_argument("Invalid terrain preview region; use 1..512 cells within map");
+    std::vector<Mesh> result;
+    for(std::uint32_t x=0;x<region.cells_x;x+=128)
+        for(std::uint32_t z=0;z<region.cells_z;z+=128)
+            result.push_back(make_terrain_mesh(t,{region.x+x,region.z+z,
+                std::min(128U,region.cells_x-x),std::min(128U,region.cells_z-z)}));
+    return result;
+}
 }

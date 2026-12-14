@@ -22,6 +22,14 @@ int main(){
         c.reset();check(c.project(mesh,100,100)[0].x==initial[0].x);
         reject([&]{c.project(mesh,0,100);});reject([&]{c.rotate(std::numeric_limits<double>::infinity(),0);});
         check(mesh.vertices[0].position[0]==-1);
+        auto other=mesh;for(auto& v:other.vertices)v.position[0]+=2;
+        const std::array<resources::Mesh,2> scene{mesh,other};
+        auto bounds=render::scene_bounds(scene);
+        const auto left=c.project(scene[0],bounds,100,100);
+        const auto right=c.project(scene[1],bounds,100,100);
+        check(left[1].x==right[0].x&&left[1].y==right[0].y&&left[1].z==right[0].z);
+        check(left[0].x<right[1].x);
+        reject([&]{c.project(mesh,render::SceneBounds{},100,100);});
         std::cout<<"Orbit camera projection, aspect, zoom and reset passed.\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

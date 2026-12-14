@@ -62,14 +62,16 @@ MeshDraw::MeshDraw(ID3D11Device* device,const resources::Mesh& mesh,const resour
 
 }
 void MeshDraw::draw(ID3D11DeviceContext* context,ID3D11RenderTargetView* rtv,ID3D11DepthStencilView* dsv,
-                    UINT width,UINT height,std::span<const ProjectedVertex> vertices){
+                    UINT width,UINT height,std::span<const ProjectedVertex> vertices,bool clear_frame){
     if(!context||!rtv||!dsv||!width||!height||vertices.size()!=vertices_)throw std::invalid_argument("Invalid draw target");
     context->UpdateSubresource(vb_.Get(),0,nullptr,vertices.data(),0,0);
     ID3D11RenderTargetView* targets[]={rtv};
     context->OMSetRenderTargets(1,targets,dsv);
-    const float clear[4]={0,0,0,1};
-    context->ClearRenderTargetView(rtv,clear);
-    context->ClearDepthStencilView(dsv,D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,1,0);
+    if(clear_frame){
+        const float clear[4]={0,0,0,1};
+        context->ClearRenderTargetView(rtv,clear);
+        context->ClearDepthStencilView(dsv,D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,1,0);
+    }
     D3D11_VIEWPORT viewport{0,0,float(width),float(height),0,1};
     context->RSSetViewports(1,&viewport);context->RSSetState(raster_.Get());
     UINT stride=sizeof(ProjectedVertex),offset=0;ID3D11Buffer* buffers[]={vb_.Get()};

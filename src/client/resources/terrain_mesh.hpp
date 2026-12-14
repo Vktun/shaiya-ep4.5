@@ -9,4 +9,6 @@ struct TerrainPatch {
     std::uint32_t x,z,cells_x,cells_z;
 };
 Mesh make_terrain_mesh(const Terrain&,TerrainPatch);
+// A bounded preview region subdivided into 128-cell tiles with shared edges.
+std::vector<Mesh> make_terrain_region(const Terrain&,TerrainPatch);
 }

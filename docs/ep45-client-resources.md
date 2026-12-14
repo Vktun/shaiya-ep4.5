@@ -56,3 +56,11 @@ ep45-client-viewer.exe data.sah data.saf 3do Item/3DO/example.3DO Item/Texture/e
 ## FLD 地形块 D3D11 WARP 预览
 
 `ep45-client-preview.exe data.sah data.saf wld World/0.wld Terrain/Detail/example.dds 0 0 64 64 > terrain.ppm`。最后四个参数为格点起始 X/Z、格数 X/Z（1..255）；格点间距2，16位索引可覆盖最多65536顶点。通过真实 WLD 高度段生成三角网格，参考邻域计算单位法线，跨块共享同一世界坐标与全局归一化 UV。预览是 XZ 俯视、显式单张 DDS，不是原版多层纹理混合、碰撞或三角面规则，尚无游戏窗口。只写新 PPM 文件，路径为示例。CPU 测试覆盖边界、接缝、法线、最大索引；Windows WARP fixture 使用合成 WLD 与 DDS 验证实际绘制及像素回读。真实 EP4.5 素材尚待提供。
+
+## WLD 多块地图区域预览
+
+```powershell
+ep45-client-viewer.exe data.sah data.saf wld World/0.wld Terrain/Detail/example.dds 0 0 256 256
+ep45-client-preview.exe data.sah data.saf wld-region World/0.wld Terrain/Detail/example.dds 0 0 256 256 > region.ppm
+``
+参数为起始格点 X/Z 与区域格数 X/Z，范围1..512且不得越过地图边界。每128格分块，最多16块；各块保留相同的世界坐标、边缘法线和全局UV，所有块使用统一包围盒、相机及深度缓冲，帧开始只清屏一次。窗口初始为倾斜俯视，R恢复该视角，鼠标拖动及滚轮可旋转缩放。当前每块各自上传同一DDS，故多块模式限制解码纹理4MiB；这是诊断资源预算，不是原版限制。仅显式单张DDS、区域预览，不支持整个8192地图一次绘制、原版地表混合、建筑、碰撞或网络实体。新增跨块边缘/投影与 WARP 四象限回读、实际窗口多块绘制测试（合成数据），真实资源尚未验收。

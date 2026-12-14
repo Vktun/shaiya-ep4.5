@@ -9,7 +9,7 @@
 #include "archive.hpp"
 #include "mesh.hpp"
 #include "texture.hpp"
-#include "mesh_draw.hpp"
+#include "mesh_scene.hpp"
 #include "terrain_mesh.hpp"
 #include <charconv>
 #include <algorithm>
@@ -45,8 +45,7 @@ std::vector<Vertex> fit(const Mesh& mesh,bool terrain){
     }
     return result;
 }
-std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture,bool terrain){
-    const auto vertices=fit(mesh,terrain);
+std::vector<unsigned char> render(const std::vector<Mesh>& meshes,const Texture& texture,bool terrain,bool region){
     ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
     D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0,actual{};
     // WARP is deterministic software Direct3D; no physical GPU or display needed.
@@ -59,8 +58,14 @@ std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture,bool t
     auto depth_desc=td;depth_desc.Format=DXGI_FORMAT_D24_UNORM_S8_UINT;depth_desc.BindFlags=D3D11_BIND_DEPTH_STENCIL;
     ComPtr<ID3D11Texture2D> depth;check(device->CreateTexture2D(&depth_desc,nullptr,&depth),"Create depth texture");
     ComPtr<ID3D11DepthStencilView> dsv;check(device->CreateDepthStencilView(depth.Get(),nullptr,&dsv),"Create depth view");
-    ep45::client::render::MeshDraw pipeline(device.Get(),mesh,texture);
-    pipeline.draw(context.Get(),rtv.Get(),dsv.Get(),width,height,vertices);
+    if(region){
+        ep45::client::render::MeshScene scene(device.Get(),meshes,texture);
+        ep45::client::render::OrbitCamera camera;camera.rotate(0,-1.5);
+        scene.draw(context.Get(),rtv.Get(),dsv.Get(),width,height,camera);
+    }else{
+        ep45::client::render::MeshDraw pipeline(device.Get(),meshes.front(),texture);
+        pipeline.draw(context.Get(),rtv.Get(),dsv.Get(),width,height,fit(meshes.front(),terrain));
+    }
     auto staging_desc=td;staging_desc.Usage=D3D11_USAGE_STAGING;staging_desc.BindFlags=0;staging_desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
     ComPtr<ID3D11Texture2D> staging;check(device->CreateTexture2D(&staging_desc,nullptr,&staging),"Create readback texture");
     context->CopyResource(staging.Get(),target.Get());
@@ -74,14 +79,15 @@ std::vector<unsigned char> render(const Mesh& mesh,const Texture& texture,bool t
 }
 }
 int main(int argc,char** argv){
-    if(argc!=6&&argc!=10){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH | wld WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z (PPM to stdout)\n";return 2;}
+    if(argc!=6&&argc!=10){std::cerr<<"Usage: ep45-client-preview SAH SAF 3do|3dc|cape MESH_PATH DDS_PATH | wld|wld-region WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z (PPM to stdout)\n";return 2;}
     try{
         const std::string_view type=argv[3];
-        const bool terrain=type=="wld";
+        const bool region=type=="wld-region";
+        const bool terrain=type=="wld"||region;
         if((terrain&&argc!=10)||(!terrain&&(argc!=6||(type!="3do"&&type!="3dc"&&type!="cape"))))throw std::runtime_error("Invalid preview layout or arguments");
         const auto layout=type=="3do"?MeshLayout::object_3do:type=="3dc"?MeshLayout::skeletal_3dc:MeshLayout::cape_3dc;
         Archive archive(argv[1],argv[2]);
-        Mesh mesh;
+        std::vector<Mesh> meshes;
         if(terrain){
             auto number=[](std::string_view s){
                 std::uint32_t n=0;const auto r=std::from_chars(s.data(),s.data()+s.size(),n);
@@ -89,10 +95,12 @@ int main(int argc,char** argv){
                 return n;
             };
             const TerrainPatch patch{number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])};
-            mesh=make_terrain_mesh(Terrain::decode(archive.read(argv[4])),patch);
-        }else mesh=decode_mesh(archive.read(argv[4]),layout);
+            const auto field=Terrain::decode(archive.read(argv[4]));
+            if(region)meshes=make_terrain_region(field,patch);
+            else meshes.push_back(make_terrain_mesh(field,patch));
+        }else meshes.push_back(decode_mesh(archive.read(argv[4]),layout));
         const auto texture=decode_dds(archive.read(argv[5]));
-        const auto image=render(mesh,texture,terrain);
+        const auto image=render(meshes,texture,terrain,region);
         if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw std::runtime_error("Cannot configure binary output");
         std::cout<<"P6\n"<<width<<' '<<height<<"\n255\n";
         std::cout.write(reinterpret_cast<const char*>(image.data()),static_cast<std::streamsize>(image.size()));

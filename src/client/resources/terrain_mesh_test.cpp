@@ -38,6 +38,17 @@ int main(){
         const auto max=make_terrain_mesh(large,{0,0,255,255});
         check(max.vertices.size()==65536&&max.indices.back()==65535);
         reject([&]{make_terrain_mesh(large,{0,0,256,255});});
+        const auto region=make_terrain_region(large,{0,0,256,256});
+        check(region.size()==4);
+        std::size_t triangles=0;
+        for(const auto& tile:region){check(tile.vertices.size()==129*129);triangles+=tile.indices.size()/3;}
+        check(triangles==256*256*2);
+        check(region[0].vertices.back().position==region[3].vertices.front().position);
+        check(region[0].vertices.back().normal==region[3].vertices.front().normal);
+        const auto partial=make_terrain_region(large,{1,2,130,129});
+        check(partial.size()==4&&partial.back().vertices.size()==6);
+        reject([&]{make_terrain_region(large,{0,0,513,1});});
+        reject([&]{make_terrain_region(large,{0,0,257,1});});
         std::cout<<"Terrain mesh, patch seams, winding, normals and 16-bit bounds passed.\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

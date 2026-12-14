@@ -12,7 +12,7 @@ class MeshDraw {
 public:
     MeshDraw(ID3D11Device*,const resources::Mesh&,const resources::Texture&);
     void draw(ID3D11DeviceContext*,ID3D11RenderTargetView*,ID3D11DepthStencilView*,
-              UINT width,UINT height,std::span<const ProjectedVertex> vertices);
+              UINT width,UINT height,std::span<const ProjectedVertex> vertices,bool clear=true);
 private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> vb_,ib_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv_;

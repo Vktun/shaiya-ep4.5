@@ -1,5 +1,6 @@
 #define NOMINMAX
-#include "mesh_draw.hpp"
+#include "mesh_scene.hpp"
+#include "terrain_mesh.hpp"
 #include "archive.hpp"
 #include <windowsx.h>
 #include <dxgi.h>
@@ -11,14 +12,15 @@ using Microsoft::WRL::ComPtr;
 using namespace ep45::client;
 namespace {
 struct Viewer {
-    const resources::Mesh& mesh;
+    const std::vector<resources::Mesh>& meshes;
+    bool terrain=false;
     render::OrbitCamera camera;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGISwapChain> swap;
     ComPtr<ID3D11RenderTargetView> target;
     ComPtr<ID3D11DepthStencilView> depth;
-    std::unique_ptr<render::MeshDraw> pipeline;
+    std::unique_ptr<render::MeshScene> pipeline;
     UINT width=0,height=0,frames=0;
     bool dirty=true,dragging=false;
     POINT last{};
@@ -30,7 +32,8 @@ struct Viewer {
         D3D_FEATURE_LEVEL level=D3D_FEATURE_LEVEL_11_0,actual{};
         render::check(D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,&level,1,
             D3D11_SDK_VERSION,&sd,&swap,&device,&actual,&context),"Create viewer swap chain");
-        pipeline=std::make_unique<render::MeshDraw>(device.Get(),mesh,texture);
+        pipeline=std::make_unique<render::MeshScene>(device.Get(),meshes,texture);
+        reset_camera();
         RECT r{};GetClientRect(window,&r);resize(static_cast<UINT>(r.right),static_cast<UINT>(r.bottom));
     }
     void resize(UINT w,UINT h){
@@ -46,10 +49,10 @@ struct Viewer {
         ComPtr<ID3D11Texture2D> tex;render::check(device->CreateTexture2D(&dd,nullptr,&tex),"Create viewer depth");
         render::check(device->CreateDepthStencilView(tex.Get(),nullptr,&depth),"Create viewer depth view");
     }
+    void reset_camera(){camera.reset();if(terrain)camera.rotate(0,-1.2);}
     void draw(){
         if(!width||!height||!target)return;
-        const auto projected=camera.project(mesh,width,height);
-        pipeline->draw(context.Get(),target.Get(),depth.Get(),width,height,projected);
+        pipeline->draw(context.Get(),target.Get(),depth.Get(),width,height,camera);
         render::check(swap->Present(1,0),"Present viewer");++frames;dirty=false;
     }
 };
@@ -70,7 +73,7 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
         case WM_MOUSEWHEEL:if(v){v->camera.zoom(GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA);v->dirty=true;}return 0;
         case WM_KEYDOWN:
             if(wp==VK_ESCAPE){DestroyWindow(window);return 0;}
-            if(v&&wp=='R'){v->camera.reset();v->dirty=true;}return 0;
+            if(v&&wp=='R'){v->reset_camera();v->dirty=true;}return 0;
         case WM_PAINT:{PAINTSTRUCT ps{};BeginPaint(window,&ps);EndPaint(window,&ps);if(v)v->dirty=true;return 0;}
         case WM_ERASEBKGND:return 1;
         case WM_DESTROY:PostQuitMessage(0);return 0;
@@ -80,20 +83,34 @@ LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int main(int argc,char** argv){
-    if(argc!=6&&argc!=7){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke]\n";return 2;}
+    if(argc<6){std::cerr<<"Usage: ep45-client-viewer SAH SAF 3do|3dc|cape MESH DDS [--smoke] | wld WLD DDS GRID_X GRID_Z CELLS_X CELLS_Z [--smoke]\n";return 2;}
     try{
-        const bool smoke=argc==7&&std::string_view(argv[6])=="--smoke";
-        if(argc==7&&!smoke)throw std::invalid_argument("Unknown viewer option");
-        std::string_view type=argv[3];if(type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
-        const auto layout=type=="3do"?resources::MeshLayout::object_3do:type=="3dc"?resources::MeshLayout::skeletal_3dc:resources::MeshLayout::cape_3dc;
-        resources::Archive archive(argv[1],argv[2]);const auto mesh=resources::decode_mesh(archive.read(argv[4]),layout);
+        std::string_view type=argv[3];const bool terrain=type=="wld";
+        const int required=terrain?10:6;
+        const bool smoke=argc==required+1&&std::string_view(argv[required])=="--smoke";
+        if(argc!=required&&!smoke)throw std::invalid_argument("Invalid viewer arguments");
+        if(!terrain&&type!="3do"&&type!="3dc"&&type!="cape")throw std::invalid_argument("Unknown mesh layout");
+        resources::Archive archive(argv[1],argv[2]);
+        std::vector<resources::Mesh> meshes;
+        if(terrain){
+            auto number=[](std::string_view text){
+                std::uint32_t n=0;auto result=std::from_chars(text.data(),text.data()+text.size(),n);
+                if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size())throw std::invalid_argument("Invalid terrain region option");
+                return n;
+            };
+            meshes=resources::make_terrain_region(resources::Terrain::decode(archive.read(argv[4])),
+                {number(argv[6]),number(argv[7]),number(argv[8]),number(argv[9])});
+        }else{
+            const auto layout=type=="3do"?resources::MeshLayout::object_3do:type=="3dc"?resources::MeshLayout::skeletal_3dc:resources::MeshLayout::cape_3dc;
+            meshes.push_back(resources::decode_mesh(archive.read(argv[4]),layout));
+        }
         const auto tex=resources::decode_dds(archive.read(argv[5]));
-        Viewer viewer{mesh};
+        Viewer viewer{meshes,terrain};
         const auto instance=GetModuleHandleW(nullptr);
         WNDCLASSW wc{};wc.lpfnWndProc=window_proc;wc.hInstance=instance;wc.lpszClassName=L"Ep45MeshViewer";
         wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
         if(!RegisterClassW(&wc))throw std::runtime_error("Register viewer window failed");
-        HWND window=CreateWindowExW(0,wc.lpszClassName,L"EP4.5 model diagnostic - drag / wheel / R / Esc",
+        HWND window=CreateWindowExW(0,wc.lpszClassName,terrain?L"EP4.5 terrain diagnostic - drag / wheel / R / Esc":L"EP4.5 model diagnostic - drag / wheel / R / Esc",
             WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,800,600,nullptr,nullptr,instance,&viewer);
         if(!window)throw std::runtime_error("Create viewer window failed");
         struct WindowOwner{HWND h;~WindowOwner(){if(IsWindow(h))DestroyWindow(h);}} owner{window};
@@ -114,7 +131,7 @@ int main(int argc,char** argv){
                 if(pending.message==WM_QUIT&&pending.wParam!=0)throw std::runtime_error("Viewer callback failed");
                 if(pending.message!=WM_QUIT){TranslateMessage(&pending);DispatchMessageW(&pending);}
             }
-            std::cout<<"Viewer presented 2 frames with camera and resize.\n";return 0;
+            std::cout<<"Viewer presented 2 frames with camera and resize. patches="<<meshes.size()<<'\n';return 0;
         }
         MSG msg{};
         for(;;){
