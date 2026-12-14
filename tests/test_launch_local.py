@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-from scripts.launch_local import config, runtime_environment, preflight, command, run_resource_audit
+from scripts.launch_local import (config, runtime_environment, preflight, command,
+                                  run_resource_audit, run_world_resource_check)
 from scripts.preflight_ep45 import DATA_FILES
 
 
@@ -189,6 +190,90 @@ class LaunchTests(unittest.TestCase):
         with patch("scripts.launch_local.run_resource_audit",side_effect=ValueError("findings")):
             with self.assertRaises(ValueError):
                 preflight(value,{},lambda env:self.fail("SQL must not open"))
+
+    def world_fixture(self):
+        for name in (*DATA_FILES, "SequenceItemCreate.ini"):
+            (self.root / name).write_bytes(b"fixture")
+        (self.root / "Map").mkdir(exist_ok=True)
+        (self.root / "Map/0.svmap").write_bytes(b"fixture")
+        return self.read({"mode":"roster","accounts":"accounts.sqlite",
+                          "map_ini":"Map.ini","database_id":1,"world_resources":{
+                              "mob_max_id":123,"mob_skill_max_id":45,"item_server_id":2,
+                              "item_start_id":0,"item_object_serial":1,"random_seed":4294967295}})
+
+    def test_world_resource_config_strict(self):
+        self.world_fixture()
+        raw = json.loads(self.cfg.read_text())
+        valid = dict(raw["world_resources"])
+        for key, bad in (("mob_max_id",0),("mob_skill_max_id",65536),
+                         ("item_server_id",True),("random_seed",-1),
+                         ("item_object_serial",4294967296),("item_start_id","0")):
+            raw["world_resources"] = dict(valid, **{key:bad})
+            with self.assertRaises(ValueError):
+                self.read(raw)
+        raw["world_resources"] = dict(valid, executable="/arbitrary")
+        with self.assertRaises(ValueError):
+            self.read(raw)
+        raw["world_resources"] = dict(valid)
+        del raw["world_resources"]["random_seed"]
+        with self.assertRaises(ValueError):
+            self.read(raw)
+        with self.assertRaises(ValueError):
+            self.read({"mode":"login","accounts":"accounts.sqlite","login_port":30800,
+                       "world_resources":valid})
+
+    def test_world_resource_requires_explicit_authorization(self):
+        value = self.world_fixture()
+        runner = Mock()
+        with patch("scripts.launch_local.executable") as find:
+            with self.assertRaises(ValueError):
+                run_world_resource_check(value,self.root/"Map.ini",{},runner)
+            find.assert_not_called()
+            runner.assert_not_called()
+        with self.assertRaises(ValueError):
+            preflight(value,{},lambda env:self.fail("SQL must not open"))
+
+    def test_world_resource_command_and_failure(self):
+        value = self.world_fixture()
+        env = {"ETERNITY_DB_USER":"fixture","ETERNITY_DB_PASSWORD":"secret"}
+        runner = Mock(return_value=Mock(returncode=0))
+        checker = self.root/"ep45-world-resource-check"
+        with patch("scripts.launch_local.executable",return_value=checker) as find:
+            self.assertTrue(run_world_resource_check(value,self.root/"Map.ini",env,runner,
+                                                      authorized_reference=True))
+            self.assertEqual(find.call_args.args[0].name,"ep45-world-resource-check")
+            argv, kwargs = runner.call_args
+            self.assertEqual(argv[0],[str(checker),"--authorized-reference",str(self.root/"Map.ini"),
+                                     "123","45","2","0","1","4294967295"])
+            self.assertNotIn("secret",argv[0])
+            self.assertEqual(kwargs["env"]["ETERNITY_DB_PASSWORD"],"secret")
+            self.assertEqual(kwargs["env"]["ETERNITY_DB_DATABASE"],"PS_GameDefs")
+            runner.return_value.returncode = 1
+            with self.assertRaises(ValueError):
+                run_world_resource_check(value,self.root/"Map.ini",env,runner,authorized_reference=True)
+            runner.reset_mock()
+            with self.assertRaises(ValueError):
+                run_world_resource_check(value,self.root/"Map.ini",dict(env,ETERNITY_DB_SERVER="remote"),
+                                         runner,authorized_reference=True)
+            runner.assert_not_called()
+            (self.root/"SequenceItemCreate.ini").unlink()
+            with self.assertRaises(ValueError):
+                run_world_resource_check(value,self.root/"Map.ini",env,runner,authorized_reference=True)
+            runner.assert_not_called()
+
+    @patch("scripts.launch_local.check", return_value={"errors":[]})
+    def test_world_resource_load_after_identity_check(self, check):
+        value = self.world_fixture()
+        db = Db([(42,"TestUser")])
+        with patch("scripts.launch_local.run_world_resource_check",
+                   side_effect=lambda *a,**kw:self.assertTrue(db.closed)) as run:
+            self.assertEqual(preflight(value,{},lambda env:db,authorized_reference=True)[2],1)
+            run.assert_called_once()
+        db = Db([(42,"Other")])
+        with patch("scripts.launch_local.run_world_resource_check") as run:
+            with self.assertRaises(ValueError):
+                preflight(value,{},lambda env:db,authorized_reference=True)
+            run.assert_not_called()
 
     @patch("scripts.launch_local.check", return_value={"errors":["fixture missing"]})
     def test_metadata_failure(self, check):

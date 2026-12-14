@@ -52,3 +52,7 @@ python3 scripts/launch_local.py --isolated-test --config .local/launch.json --au
 ```
 
 先完成授权参考构建。参考模式通过 audit_world.py 的 --reference-map-check 和 --map-ini 参数获取实际配置地图引用，要求目录 ID 与加载结果一致。检查报告必须标记正确的 mapSource，不允许静默切换解析器；Map.ini 和 NpcQuest.SData 使用启动器实际资源路径。两种模式保留 report/require 策略，失败均阻断，预检在 SQL 连接之前完成。授权 C++ 构建、真实资源以及实际运行仍需单独验证；独立 CI 使用模拟命令验证授权、参数和拒绝路径。
+
+## 可选完整世界资源加载预检
+
+roster 配置可额外加入 `world_resources` 对象，包含六个明确从获授权环境取得的整数：`mob_max_id`、`mob_skill_max_id`、`item_server_id`、`item_start_id`、`item_object_serial`、`random_seed`。不使用行数推测原版 allocation maxima，不提供虚构默认值。必须存在非空原版 SequenceItemCreate.ini。每次运行必须显式提供 --authorized-reference；没有该参数在打开 SQL 前拒绝。既有文件/身份/SQL metadata 检查完成并关闭 Python SQL 连接后，使用同一隔离 ETERNITY_DB_* 环境调用固定 `build/login-compat/ep45-world-resource-check`，按其参数顺序加载真正 WorldResources（原始 definitions、地图、怪物技能、物品掉落、序列和角色创建规则）。300 秒超时、失败均阻断；不记录子进程可能带敏感 SQL 信息的输出。未配置时既有 login/roster 行为不变。该检查不调用 prepare_world_host、不启动 WorldRoot、不验证 gameplay；--start 仍为既有 login/roster probe，不自动升级成完整游戏服务。授权构建、原版 SQL 和实际资源尚未运行。新增独立 Python fixture 覆盖参数域、授权、固定路径、SQL 环境、失败拒绝及身份检查顺序。

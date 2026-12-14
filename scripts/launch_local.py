@@ -31,6 +31,9 @@ def config(path):
     if value['mode'] == 'roster' and 'resource_audit' in value:
         keys.add('resource_audit')
         value['resource_audit'] = audit_config(value['resource_audit'], path.absolute().parent)
+    if value["mode"] == "roster" and "world_resources" in value:
+        keys.add("world_resources")
+        value["world_resources"] = world_resource_config(value["world_resources"])
     if set(value) != keys:
         raise ValueError("Unexpected or missing configuration fields")
     for key in ("accounts", "map_ini"):
@@ -43,6 +46,53 @@ def config(path):
     if type(value[key]) is not int or not 1 <= value[key] <= maximum:
         raise ValueError("Invalid numeric launch option")
     return value
+
+
+# Ordered positional contract of ep45-world-resource-check. Explicit values
+# only: mob allocation maxima are not row counts, and seeds are not defaults.
+WORLD_RESOURCE_FIELDS = (
+    ("mob_max_id", 1, 65535),
+    ("mob_skill_max_id", 1, 65535),
+    ("item_server_id", 1, 255),
+    ("item_start_id", 0, 0xffffffff),
+    ("item_object_serial", 0, 0xffffffff),
+    ("random_seed", 0, 0xffffffff),
+)
+
+
+def world_resource_config(value):
+    if not isinstance(value, dict) or set(value) != {key for key, _, _ in WORLD_RESOURCE_FIELDS}:
+        raise ValueError("Expected explicit original world resource allocation values")
+    for key, lower, upper in WORLD_RESOURCE_FIELDS:
+        if type(value[key]) is not int or not lower <= value[key] <= upper:
+            raise ValueError("Invalid world resource option: " + key)
+    return dict(value)
+
+
+def run_world_resource_check(value, map_ini, env, runner=subprocess.run, *, authorized_reference=False):
+    options = value.get("world_resources")
+    if options is None:
+        return False
+    if not authorized_reference:
+        raise ValueError("World resource check requires explicit authorization")
+    if value.get("mode") != "roster" or map_ini is None:
+        raise ValueError("World resource check requires roster resources")
+    options = world_resource_config(options)
+    sequence = map_ini.parent / "SequenceItemCreate.ini"
+    if sequence.is_symlink() or not sequence.is_file() or not sequence.stat().st_size:
+        raise ValueError("Missing, empty or linked SequenceItemCreate.ini")
+    # Freeze and revalidate the exact local SQL configuration. Credentials
+    # remain in the child's environment, not command arguments or output.
+    env = runtime_environment(env)
+    checker = executable(ROOT / "build/login-compat/ep45-world-resource-check")
+    argv = [str(checker), "--authorized-reference", str(map_ini)]
+    argv.extend(str(options[key]) for key, _, _ in WORLD_RESOURCE_FIELDS)
+    result = runner(argv, env=env, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, timeout=300)
+    if result.returncode != 0:
+        raise ValueError("Authorized world resource load failed")
+    print("World resource load passed; no live WorldRoot or gameplay verified.", flush=True)
+    return True
 
 
 def audit_config(value, base):
@@ -189,6 +239,8 @@ def assets(value):
 
 
 def preflight(value, env, connect=connect_runtime, *, authorized_reference=False):
+    if "world_resources" in value and not authorized_reference:
+        raise ValueError("World resource check requires explicit authorization")
     database = private_store(value["accounts"])
     identities = enabled_identities(database)
     map_ini = assets(value) if value["mode"] == "roster" else None
@@ -204,6 +256,8 @@ def preflight(value, env, connect=connect_runtime, *, authorized_reference=False
             raise ValueError("SQL metadata preflight failed")
         for username, uid in identities:
             verify_identity(cursor, username, uid)
+    if map_ini is not None:
+        run_world_resource_check(value, map_ini, env, authorized_reference=authorized_reference)
     return database, map_ini, len(identities)
 
 
@@ -234,7 +288,7 @@ def main():
         env = runtime_environment(os.environ)
         database, map_ini, count = preflight(value, env, authorized_reference=args.authorized_reference)
         print(f"Preflight passed: {value['mode']}; {count} enabled test identities. "
-              "Metadata and file checks only; no live world.", flush=True)
+              "No live world or gameplay verified.", flush=True)
         if not args.start:
             return 0
         build = ROOT / "build/login-compat"
