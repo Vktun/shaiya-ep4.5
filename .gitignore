@@ -1,0 +1,11 @@
+/build/
+/.local/
+/original/
+/runtime-data/
+/database/backups/
+*.bak
+*.mdf
+*.ldf
+*.env
+.env.*
+!.env.example

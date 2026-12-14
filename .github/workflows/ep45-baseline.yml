@@ -1,0 +1,33 @@
+name: EP4.5 baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ep45-baseline.yml'
+      - 'scripts/build-ep45.sh'
+      - '.gitmodules'
+      - 'references/core/Eternity'
+permissions:
+  contents: read
+concurrency:
+  group: ep45-baseline-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout pinned Eternity only
+        run: git submodule update --init -- references/core/Eternity
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ unixodbc-dev libssl-dev libasio-dev
+      - name: Check shell syntax
+        run: bash -n scripts/build-ep45.sh
+      - name: Build and test baseline
+        run: bash scripts/build-ep45.sh
